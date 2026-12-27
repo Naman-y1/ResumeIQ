@@ -27,17 +27,15 @@ ResumeIQ is a full-stack, AI-assisted Smart Resume Analyzer built with Flask, SQ
 
 | Landing Page | Dashboard Overview |
 | --- | --- |
-| ![Landing Page Placeholder](docs/screenshots/landing.png) | ![Dashboard Placeholder](docs/screenshots/dashboard.png) |
+| ![Landing Page](docs/screenshots/landing.png) | ![Dashboard Overview](docs/screenshots/dashboard.png) |
 
-| Resume Detail, Layout Health & Bullet Coach | Job Match Report & Semantic Bridges |
+| Parsed Resume & Skill Extraction | Resume Version Comparison (Before vs. After) |
 | --- | --- |
-| ![Resume Detail Placeholder](docs/screenshots/resume-detail.png) | ![Analysis Report Placeholder](docs/screenshots/analysis-report.png) |
+| ![Parsed Resume Detail](docs/screenshots/resume-detail.png) | ![Resume Version Comparison](docs/screenshots/version-compare.png) |
 
-| Resume Version Comparison (Before vs. After) | Job Application Tracker |
-| --- | --- |
-| ![Version Compare Placeholder](docs/screenshots/version-compare.png) | ![Job Tracker Placeholder](docs/screenshots/job-tracker.png) |
-
-*(Add screenshots to `docs/screenshots/` after running the application locally.)*
+| Job Application Tracker |
+| --- |
+| ![Job Application Tracker](docs/screenshots/job-tracker.png) |
 
 ---
 
