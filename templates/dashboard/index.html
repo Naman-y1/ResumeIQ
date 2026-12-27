@@ -1,0 +1,244 @@
+{% extends "app_base.html" %}
+{% block title %}Dashboard — {{ app_name }}{% endblock %}
+{% block page_title %}Overview{% endblock %}
+{% block page_subtitle %}
+  <div style="font-size: 13px; color: var(--ink-muted);">
+    {% if current_user.target_role %}Target role: {{ current_user.target_role }}{% else %}Resume alignment metrics and recent activity{% endif %}
+  </div>
+{% endblock %}
+
+{% block content %}
+<!-- KPI Row -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Total analyses</div>
+      <div class="riq-stat-value">{{ summary.total_analyses }}</div>
+      <div class="riq-stat-meta">Saved role comparisons</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Latest match score</div>
+      <div class="riq-stat-value" {% if summary.latest_score is not none %}style="color: var(--accent);"{% endif %}>
+        {% if summary.latest_score is not none %}{{ "%.1f"|format(summary.latest_score) }}%{% else %}—{% endif %}
+      </div>
+      <div class="riq-stat-meta">
+        {% if summary.score_delta is not none %}
+          {% if summary.score_delta >= 0 %}+{% endif %}{{ "%.1f"|format(summary.score_delta) }} pts vs previous run
+        {% elif summary.latest_analysis %}
+          {{ summary.latest_analysis.display_title }}
+        {% else %}
+          Run your first analysis
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Average alignment</div>
+      <div class="riq-stat-value">
+        {% if summary.avg_score is not none %}{{ "%.1f"|format(summary.avg_score) }}%{% else %}—{% endif %}
+      </div>
+      <div class="riq-stat-meta">
+        {% if summary.best_score is not none %}Best run: {{ "%.1f"|format(summary.best_score) }}%{% else %}Across all analyses{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Uploaded resumes</div>
+      <div class="riq-stat-value">{{ summary.total_resumes }}</div>
+      <div class="riq-stat-meta">
+        <a href="{{ url_for('tracker.index') }}" style="color: var(--ink-muted);">{{ summary.active_applications }} active in tracker</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Main Analytics Row: Asymmetric 8 / 4 Grid -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-8">
+    <section class="riq-card h-100">
+      <div class="riq-card-header">
+        <div>
+          <h2 class="h6 mb-0">Alignment score trend</h2>
+          <div style="font-size: 12.5px; color: var(--ink-muted);">Overall match and skill alignment across your most recent analyses</div>
+        </div>
+        {% if summary.total_analyses > 0 %}
+          <a href="{{ url_for('analysis.history') }}" style="font-size: 13px; font-weight: 500;">View all</a>
+        {% endif %}
+      </div>
+      <div class="riq-card-body">
+        {% if summary.score_trend.overall %}
+          <div class="riq-chart-box">
+            <canvas id="scoreTrendChart" aria-label="Score progression chart"></canvas>
+          </div>
+        {% else %}
+          <div class="riq-empty-state">
+            <div class="riq-empty-icon"><i data-lucide="line-chart" class="riq-icon"></i></div>
+            <h3 class="h6 mb-1">No analysis trend yet</h3>
+            <p class="mb-3 mx-auto" style="font-size: 13.5px; color: var(--ink-secondary); max-width: 360px;">
+              Upload a resume and compare it against a job description to chart your alignment over time.
+            </p>
+            <a href="{{ url_for('analysis.new_analysis') }}" class="btn btn-primary btn-sm">Run first analysis</a>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <div class="col-lg-4">
+    <section class="riq-card h-100">
+      <div class="riq-card-header">
+        <div>
+          <h2 class="h6 mb-0">Skill category coverage</h2>
+          <div style="font-size: 12.5px; color: var(--ink-muted);">Aggregated across analyzed roles</div>
+        </div>
+      </div>
+      <div class="riq-card-body">
+        {% if summary.category_summary %}
+          <div class="d-flex flex-column gap-3">
+            {% for cat in summary.category_summary %}
+              <div>
+                <div class="d-flex justify-content-between align-items-baseline mb-1" style="font-size: 13px;">
+                  <span class="fw-medium text-truncate pe-2">{{ cat.category }}</span>
+                  <span class="mono" style="font-size: 12px; color: var(--ink-secondary);">{{ cat.matched }}/{{ cat.total }} ({{ "%.0f"|format(cat.coverage_pct) }}%)</span>
+                </div>
+                <div class="progress" style="height: 6px; background: var(--bg-subtle);">
+                  <div class="progress-bar" style="width: {{ cat.coverage_pct }}%; background: var(--accent);"></div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+
+          {% if summary.top_missing_skills %}
+            <div class="mt-4 pt-3 border-top">
+              <div class="fw-medium mb-2" style="font-size: 12.5px; color: var(--ink-secondary);">Frequently requested missing skills</div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for item in summary.top_missing_skills %}
+                  <span class="riq-tag riq-tag-missing" style="font-size: 12px; padding: 2px 8px;">
+                    {{ item.skill }} <span class="riq-importance-dot">{{ item.count }}x</span>
+                  </span>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+        {% else %}
+          <div class="riq-empty-state py-4">
+            <p class="mb-2" style="font-size: 13.5px; color: var(--ink-secondary);">
+              Category coverage appears here once you compare a resume against a job posting.
+            </p>
+            <a href="{{ url_for('resume.upload_and_list') }}" class="btn btn-outline-secondary btn-sm">Upload a resume</a>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Lower Row: Recent Analyses + Recent Resumes -->
+<div class="row g-4">
+  <div class="col-lg-7">
+    <section class="riq-card">
+      <div class="riq-card-header pb-3 border-bottom">
+        <h2 class="h6 mb-0">Recent analyses</h2>
+        <a href="{{ url_for('analysis.history') }}" style="font-size: 13px; font-weight: 500;">Full history</a>
+      </div>
+      {% if summary.recent_analyses %}
+        <div class="table-responsive">
+          <table class="table riq-table">
+            <thead>
+              <tr>
+                <th>Target role</th>
+                <th>Score</th>
+                <th>Skills</th>
+                <th>Date</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in summary.recent_analyses %}
+                <tr>
+                  <td>
+                    <a href="{{ url_for('analysis.detail', analysis_id=item.id) }}" class="fw-medium text-decoration-none" style="color: var(--ink-primary);">
+                      {{ item.display_title }}
+                    </a>
+                    <div class="text-truncate" style="font-size: 12px; color: var(--ink-muted); max-width: 240px;">
+                      {{ item.resume.original_filename if item.resume else 'Resume' }}
+                    </div>
+                  </td>
+                  <td>
+                    <span class="riq-score-pill riq-score-{{ item.score_band }}">{{ "%.1f"|format(item.overall_score) }}%</span>
+                  </td>
+                  <td class="mono" style="font-size: 13px; color: var(--ink-secondary);">
+                    {{ item.matched_skill_count }}/{{ item.jd_skill_count }}
+                  </td>
+                  <td style="font-size: 13px; color: var(--ink-muted); white-space: nowrap;">
+                    {{ item.created_at|fmt_date }}
+                  </td>
+                  <td class="text-end text-nowrap">
+                    <a href="{{ url_for('analysis.detail', analysis_id=item.id) }}" class="btn btn-outline-secondary btn-sm">Open</a>
+                    <a href="{{ url_for('analysis.download_pdf', analysis_id=item.id) }}" class="btn btn-outline-secondary btn-sm" title="Download PDF report" aria-label="Download PDF report for {{ item.display_title }}">
+                      <i data-lucide="download" class="riq-icon"></i>
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="riq-empty-state">
+          <p class="mb-3" style="font-size: 14px; color: var(--ink-secondary);">You have not run any job match analyses yet.</p>
+          <a href="{{ url_for('analysis.new_analysis') }}" class="btn btn-primary btn-sm">Start new analysis</a>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="col-lg-5">
+    <section class="riq-card">
+      <div class="riq-card-header pb-3 border-bottom">
+        <h2 class="h6 mb-0">Recent resumes</h2>
+        <a href="{{ url_for('resume.upload_and_list') }}" style="font-size: 13px; font-weight: 500;">Manage all</a>
+      </div>
+      {% if summary.recent_resumes %}
+        <div class="list-group list-group-flush">
+          {% for res in summary.recent_resumes %}
+            <div class="list-group-item px-4 py-3 border-bottom" style="border-color: var(--border-subtle) !important;">
+              <div class="d-flex justify-content-between align-items-start gap-2">
+                <div class="overflow-hidden">
+                  <a href="{{ url_for('resume.detail', resume_id=res.id) }}" class="fw-medium text-truncate d-block" style="color: var(--ink-primary); font-size: 14px;">
+                    {{ res.original_filename }}
+                  </a>
+                  <div class="d-flex flex-wrap gap-2 mt-1" style="font-size: 12px; color: var(--ink-muted);">
+                    <span class="mono">{{ res.file_extension|upper }}</span>
+                    <span>&middot;</span>
+                    <span class="mono">{{ res.extracted_skills|length }} skills</span>
+                    <span>&middot;</span>
+                    <span>{{ res.created_at|fmt_date }}</span>
+                  </div>
+                </div>
+                <div class="d-flex gap-1 flex-shrink-0">
+                  <a href="{{ url_for('analysis.new_analysis', resume_id=res.id) }}" class="btn btn-soft-indigo btn-sm">Analyze</a>
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="riq-empty-state">
+          <div class="riq-empty-icon"><i data-lucide="file-up" class="riq-icon"></i></div>
+          <p class="mb-3" style="font-size: 14px; color: var(--ink-secondary);">Upload a PDF or DOCX resume to extract skills and structure.</p>
+          <a href="{{ url_for('resume.upload_and_list') }}" class="btn btn-outline-secondary btn-sm">Upload resume</a>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<script type="application/json" id="dashboard-chart-data">
+{{ {"score_trend": summary.score_trend, "category_summary": summary.category_summary}|tojson }}
+</script>
+{% endblock %}

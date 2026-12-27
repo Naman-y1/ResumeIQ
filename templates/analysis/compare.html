@@ -1,0 +1,241 @@
+{% extends "app_base.html" %}
+{% block title %}Compare resume versions — {{ app_name }}{% endblock %}
+{% block page_title %}Compare resume versions{% endblock %}
+{% block page_subtitle %}
+  <div style="font-size: 13px; color: var(--ink-muted);">Evaluate a baseline resume vs. a revised resume against the exact same job description</div>
+{% endblock %}
+
+{% block content %}
+{% if resumes|length < 2 %}
+  <section class="riq-card">
+    <div class="riq-empty-state">
+      <div class="riq-empty-icon"><i data-lucide="git-compare" class="riq-icon"></i></div>
+      <h2 class="h6 mb-1">Upload at least two resumes to compare</h2>
+      <p class="mb-3 mx-auto" style="font-size: 14px; color: var(--ink-secondary); max-width: 440px;">
+        Upload both your baseline resume and your revised draft to measure exact score improvements, newly matched skills, and quantified bullet progress.
+      </p>
+      <a href="{{ url_for('resume.upload_and_list') }}" class="btn btn-primary btn-sm">Upload resumes</a>
+    </div>
+  </section>
+{% else %}
+  <section class="riq-card mb-4">
+    <div class="riq-card-header pb-3 border-bottom flex-wrap">
+      <div>
+        <h2 class="h6 mb-0">Comparison setup</h2>
+        <div style="font-size: 12.5px; color: var(--ink-muted);">Select two resume revisions and provide the target role description</div>
+      </div>
+      {% if saved_analyses %}
+        <div class="dropdown">
+          <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+            Load JD from history
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            {% for item in saved_analyses[:8] %}
+              <li>
+                <a class="dropdown-item" style="font-size: 13px;" href="{{ url_for('analysis.compare', from_analysis_id=item.id) }}">
+                  {{ item.display_title }}
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </div>
+    <div class="riq-card-body">
+      <form method="post" action="{{ url_for('analysis.compare') }}" novalidate data-loading-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label for="resume_before_id" class="form-label">Baseline resume (Version A — Before)</label>
+            <select id="resume_before_id" name="resume_before_id" class="form-select {% if errors.get('resume_before_id') %}is-invalid{% endif %}" required>
+              {% for res in resumes %}
+                <option value="{{ res.id }}" {% if form_data.resume_before_id == res.id|string %}selected{% endif %}>
+                  {{ res.original_filename }} ({{ res.extracted_skills|length }} skills · {{ res.created_at|fmt_date }})
+                </option>
+              {% endfor %}
+            </select>
+            {% if errors.get('resume_before_id') %}
+              <div class="invalid-feedback">{{ errors['resume_before_id'] }}</div>
+            {% endif %}
+          </div>
+
+          <div class="col-md-6">
+            <label for="resume_after_id" class="form-label">Revised resume (Version B — After)</label>
+            <select id="resume_after_id" name="resume_after_id" class="form-select {% if errors.get('resume_after_id') %}is-invalid{% endif %}" required>
+              {% for res in resumes %}
+                <option value="{{ res.id }}" {% if form_data.resume_after_id == res.id|string %}selected{% endif %}>
+                  {{ res.original_filename }} ({{ res.extracted_skills|length }} skills · {{ res.created_at|fmt_date }})
+                </option>
+              {% endfor %}
+            </select>
+            {% if errors.get('resume_after_id') %}
+              <div class="invalid-feedback">{{ errors['resume_after_id'] }}</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label for="job_title" class="form-label">Job title <span style="color: var(--ink-muted); font-weight: 400;">(optional)</span></label>
+            <input type="text" id="job_title" name="job_title" class="form-control" value="{{ form_data.job_title }}" placeholder="e.g. Backend Engineer" maxlength="150">
+          </div>
+          <div class="col-md-6">
+            <label for="company_name" class="form-label">Company <span style="color: var(--ink-muted); font-weight: 400;">(optional)</span></label>
+            <input type="text" id="company_name" name="company_name" class="form-control" value="{{ form_data.company_name }}" placeholder="e.g. Meridian FinTech" maxlength="150">
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <div class="d-flex justify-content-between align-items-baseline">
+            <label for="job_description" class="form-label">Job description</label>
+            <span id="jdWordCount" class="mono" style="font-size: 12px; color: var(--ink-muted);">0 words · 0 chars</span>
+          </div>
+          <textarea
+            id="job_description"
+            name="job_description"
+            rows="6"
+            class="form-control {% if errors.get('job_description') %}is-invalid{% endif %}"
+            placeholder="Paste the job description to evaluate both resume versions side by side..."
+            required
+          >{{ form_data.job_description }}</textarea>
+          {% if errors.get('job_description') %}
+            <div class="invalid-feedback">{{ errors['job_description'] }}</div>
+          {% endif %}
+        </div>
+
+        <div class="d-flex justify-content-end">
+          <button type="submit" class="btn btn-primary" data-loading-text="Comparing versions...">
+            <i data-lucide="git-compare" class="riq-icon"></i>
+            <span>Compare versions</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  {% if comparison %}
+    {% set d = comparison.deltas %}
+    <!-- Delta Summary KPIs -->
+    <div class="row g-3 mb-4">
+      <div class="col-sm-6 col-xl-3">
+        <div class="riq-stat-card">
+          <div class="riq-stat-label">Overall score change</div>
+          <div class="riq-stat-value" style="color: {% if d.overall > 0 %}var(--success){% elif d.overall < 0 %}var(--danger){% else %}var(--ink-primary){% endif %};">
+            {% if d.overall > 0 %}+{% endif %}{{ "%.1f"|format(d.overall) }} pts
+          </div>
+          <div class="riq-stat-meta mono">
+            {{ "%.1f"|format(comparison.before.overall_score) }}% &rarr; {{ "%.1f"|format(comparison.after.overall_score) }}%
+          </div>
+        </div>
+      </div>
+      <div class="col-sm-6 col-xl-3">
+        <div class="riq-stat-card">
+          <div class="riq-stat-label">Skill alignment delta</div>
+          <div class="riq-stat-value" style="color: {% if d.skill_match > 0 %}var(--success){% elif d.skill_match < 0 %}var(--danger){% else %}var(--ink-primary){% endif %};">
+            {% if d.skill_match > 0 %}+{% endif %}{{ "%.1f"|format(d.skill_match) }} pts
+          </div>
+          <div class="riq-stat-meta">
+            {{ comparison.gained_skills|length }} gained · {{ comparison.dropped_skills|length }} dropped
+          </div>
+        </div>
+      </div>
+      <div class="col-sm-6 col-xl-3">
+        <div class="riq-stat-card">
+          <div class="riq-stat-label">Semantic / TF-IDF delta</div>
+          <div class="riq-stat-value">
+            {% if d.text_similarity > 0 %}+{% endif %}{{ "%.1f"|format(d.text_similarity) }} pts
+          </div>
+          <div class="riq-stat-meta mono">
+            {{ "%.1f"|format(comparison.before.text_similarity_score) }}% &rarr; {{ "%.1f"|format(comparison.after.text_similarity_score) }}%
+          </div>
+        </div>
+      </div>
+      <div class="col-sm-6 col-xl-3">
+        <div class="riq-stat-card">
+          <div class="riq-stat-label">Quantified bullets</div>
+          <div class="riq-stat-value">
+            {% if d.quantified_bullets > 0 %}+{% endif %}{{ d.quantified_bullets }}
+          </div>
+          <div class="riq-stat-meta mono">
+            {{ comparison.quant_before }} &rarr; {{ comparison.quant_after }} measurable lines
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chart + Skill Diff -->
+    <div class="row g-4 mb-4">
+      <div class="col-lg-7">
+        <section class="riq-card h-100">
+          <div class="riq-card-header">
+            <div>
+              <h2 class="h6 mb-0">Side-by-side metric comparison</h2>
+              <div style="font-size: 12.5px; color: var(--ink-muted);">
+                {{ comparison.resume_before.original_filename }} vs. {{ comparison.resume_after.original_filename }}
+              </div>
+            </div>
+          </div>
+          <div class="riq-card-body">
+            <div class="riq-chart-box">
+              <canvas id="versionCompareChart" aria-label="Before and after resume comparison chart"></canvas>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="col-lg-5">
+        <section class="riq-card h-100">
+          <div class="riq-card-header pb-3 border-bottom">
+            <h2 class="h6 mb-0">Skill diff summary</h2>
+          </div>
+          <div class="riq-card-body d-flex flex-column gap-3">
+            <div>
+              <div class="fw-medium mb-2" style="font-size: 13px; color: var(--success);">
+                Newly matched in Version B ({{ comparison.gained_skills|length }})
+              </div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for skill in comparison.gained_skills %}
+                  <span class="riq-tag riq-tag-matched" style="font-size: 12.5px;">+ {{ skill }}</span>
+                {% else %}
+                  <span style="font-size: 13px; color: var(--ink-muted);">No additional JD skills matched</span>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div>
+              <div class="fw-medium mb-2" style="font-size: 13px; color: var(--danger);">
+                Dropped from Version A ({{ comparison.dropped_skills|length }})
+              </div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for skill in comparison.dropped_skills %}
+                  <span class="riq-tag riq-tag-missing" style="font-size: 12.5px;">- {{ skill }}</span>
+                {% else %}
+                  <span style="font-size: 13px; color: var(--ink-muted);">None dropped</span>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div>
+              <div class="fw-medium mb-2" style="font-size: 13px; color: var(--ink-secondary);">
+                Still missing in Version B ({{ comparison.still_missing|length }})
+              </div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for skill in comparison.still_missing %}
+                  <span class="riq-tag riq-tag-muted" style="font-size: 12.5px;">{{ skill }}</span>
+                {% else %}
+                  <span style="font-size: 13px; color: var(--success);">All detected posting skills covered</span>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script type="application/json" id="compare-chart-data">
+    {{ comparison.chart_data|tojson }}
+    </script>
+  {% endif %}
+{% endif %}
+{% endblock %}

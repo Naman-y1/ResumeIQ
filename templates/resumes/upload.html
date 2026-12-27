@@ -1,0 +1,132 @@
+{% extends "app_base.html" %}
+{% block title %}Resumes — {{ app_name }}{% endblock %}
+{% block page_title %}Resumes{% endblock %}
+{% block page_subtitle %}
+  <div style="font-size: 13px; color: var(--ink-muted);">Upload PDF or DOCX versions and inspect extracted skills and sections</div>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <section class="riq-card">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Upload a resume</h2>
+        <span class="mono" style="font-size: 12px; color: var(--ink-muted);">PDF / DOCX · max {{ max_upload_mb|int }} MB</span>
+      </div>
+      <div class="riq-card-body">
+        {% if upload_error %}
+          <div class="alert alert-danger py-2 px-3 mb-3" role="alert" style="font-size: 13.5px; border-radius: 8px;">
+            {{ upload_error }}
+          </div>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('resume.upload_and_list') }}" enctype="multipart/form-data" data-loading-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div
+            class="riq-dropzone mb-3"
+            data-dropzone
+            data-max-bytes="{{ config.MAX_CONTENT_LENGTH }}"
+            tabindex="0"
+            role="button"
+            aria-label="Choose or drop a PDF or DOCX resume file"
+          >
+            <input type="file" id="resume_file" name="resume_file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="d-none" required>
+            <div class="riq-dropzone-icon">
+              <i data-lucide="upload-cloud" class="riq-icon"></i>
+            </div>
+            <div class="fw-medium mb-1" style="font-size: 14.5px;">Drop your resume here or click to browse</div>
+            <div style="font-size: 13px; color: var(--ink-muted);">Supports text-based PDF and Word (.docx) up to {{ max_upload_mb|int }} MB</div>
+            <div class="mt-3 d-none fw-medium mono" style="font-size: 13px; color: var(--accent);" data-file-info></div>
+            <div class="mt-2 d-none text-danger" style="font-size: 13px;" data-file-error></div>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100" data-loading-text="Validating &amp; parsing...">
+            <i data-lucide="upload" class="riq-icon"></i>
+            <span>Upload and parse resume</span>
+          </button>
+        </form>
+
+        <div class="mt-3 pt-3 border-top" style="font-size: 12.5px; color: var(--ink-muted);">
+          Files are checked by binary signature, stored privately with randomized names, and never exposed publicly.
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-lg-7">
+    <section class="riq-card">
+      <div class="riq-card-header pb-3 border-bottom">
+        <h2 class="h6 mb-0">Your uploaded resumes ({{ resumes|length }})</h2>
+      </div>
+      {% if resumes %}
+        <div class="table-responsive">
+          <table class="table riq-table">
+            <thead>
+              <tr>
+                <th>Filename</th>
+                <th>Status</th>
+                <th>Detected skills</th>
+                <th>Uploaded</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for res in resumes %}
+                <tr>
+                  <td>
+                    <a href="{{ url_for('resume.detail', resume_id=res.id) }}" class="fw-medium d-block text-truncate" style="color: var(--ink-primary); max-width: 240px;">
+                      {{ res.original_filename }}
+                    </a>
+                    <span class="mono" style="font-size: 12px; color: var(--ink-muted);">
+                      {{ res.file_extension|upper }} · {{ res.file_size_bytes|fmt_filesize }} · {{ res.word_count }} words
+                    </span>
+                  </td>
+                  <td>
+                    {% if res.parse_status in ['parsed', 'ocr_used'] %}
+                      <span class="riq-tag riq-tag-matched" style="font-size: 12px;">Parsed</span>
+                    {% elif res.parse_status == 'scanned_pdf' %}
+                      <span class="riq-score-pill riq-score-moderate" style="font-size: 12px;">Scanned PDF</span>
+                    {% else %}
+                      <span class="riq-score-pill riq-score-developing" style="font-size: 12px;">Empty</span>
+                    {% endif %}
+                  </td>
+                  <td class="mono" style="font-size: 13px;">{{ res.extracted_skills|length }}</td>
+                  <td style="font-size: 13px; color: var(--ink-muted); white-space: nowrap;">{{ res.created_at|fmt_date }}</td>
+                  <td class="text-end text-nowrap">
+                    <a href="{{ url_for('analysis.new_analysis', resume_id=res.id) }}" class="btn btn-soft-indigo btn-sm">Analyze</a>
+                    <a href="{{ url_for('resume.download', resume_id=res.id) }}" class="btn btn-outline-secondary btn-sm" title="Download original file" aria-label="Download {{ res.original_filename }}">
+                      <i data-lucide="download" class="riq-icon"></i>
+                    </a>
+                    <form
+                      method="post"
+                      action="{{ url_for('resume.delete', resume_id=res.id) }}"
+                      class="d-inline"
+                      data-confirm-title="Delete resume"
+                      data-confirm-message="Delete '{{ res.original_filename }}' and all {{ res.analyses|length }} analysis report(s) linked to it? The stored file will be permanently removed."
+                      data-confirm-action="Delete resume"
+                    >
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn btn-outline-secondary btn-sm" title="Delete resume" aria-label="Delete {{ res.original_filename }}">
+                        <i data-lucide="trash-2" class="riq-icon" style="color: var(--danger);"></i>
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="riq-empty-state">
+          <div class="riq-empty-icon"><i data-lucide="file-text" class="riq-icon"></i></div>
+          <h3 class="h6 mb-1">No resumes uploaded yet</h3>
+          <p class="mb-0" style="font-size: 13.5px; color: var(--ink-secondary);">
+            Upload a PDF or DOCX resume on the left to inspect its parsed sections and extracted skills.
+          </p>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

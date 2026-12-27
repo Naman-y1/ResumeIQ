@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Too many requests — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="riq-auth-wrap">
+  <div class="riq-auth-card text-center">
+    <div class="mono fw-semibold mb-2" style="color: var(--warning);">429</div>
+    <h1 class="h4 mb-2">Too many attempts</h1>
+    <p class="mb-4" style="color: var(--ink-secondary); font-size: 14px;">For account security, authentication requests are rate-limited. Please wait a minute and try again.</p>
+    <a href="{{ url_for('main.landing') }}" class="btn btn-outline-secondary">Back to home</a>
+  </div>
+</div>
+{% endblock %}

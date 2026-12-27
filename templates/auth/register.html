@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Create account — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="riq-auth-wrap">
+  <div class="riq-auth-card">
+    <div class="mb-4">
+      <h1 class="h4 mb-1">Create your ResumeIQ account</h1>
+      <p class="mb-0" style="color: var(--ink-secondary); font-size: 14px;">
+        Start comparing resumes with transparent scoring and private storage.
+      </p>
+    </div>
+
+    <form method="post" action="{{ url_for('auth.register') }}" novalidate data-loading-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="mb-3">
+        <label for="full_name" class="form-label">Full name</label>
+        <input
+          type="text"
+          id="full_name"
+          name="full_name"
+          class="form-control {% if errors.get('full_name') %}is-invalid{% endif %}"
+          value="{{ form_data.full_name }}"
+          autocomplete="name"
+          required
+          minlength="2"
+          maxlength="120"
+        >
+        {% if errors.get('full_name') %}
+          <div class="invalid-feedback">{{ errors['full_name'] }}</div>
+        {% endif %}
+      </div>
+
+      <div class="mb-3">
+        <label for="email" class="form-label">Email address</label>
+        <input
+          type="email"
+          id="email"
+          name="email"
+          class="form-control {% if errors.get('email') %}is-invalid{% endif %}"
+          value="{{ form_data.email }}"
+          autocomplete="email"
+          required
+        >
+        {% if errors.get('email') %}
+          <div class="invalid-feedback">{{ errors['email'] }}</div>
+        {% endif %}
+      </div>
+
+      <div class="mb-3">
+        <label for="target_role" class="form-label">Target role <span style="color: var(--ink-muted); font-weight: 400;">(optional)</span></label>
+        <input
+          type="text"
+          id="target_role"
+          name="target_role"
+          class="form-control {% if errors.get('target_role') %}is-invalid{% endif %}"
+          value="{{ form_data.target_role }}"
+          placeholder="e.g. Backend Software Engineer"
+          maxlength="120"
+        >
+        {% if errors.get('target_role') %}
+          <div class="invalid-feedback">{{ errors['target_role'] }}</div>
+        {% endif %}
+      </div>
+
+      <div class="mb-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <label for="password" class="form-label">Password</label>
+          <button type="button" class="btn btn-link p-0 text-decoration-none" style="font-size: 12.5px;" data-toggle-password="password">Show</button>
+        </div>
+        <input
+          type="password"
+          id="password"
+          name="password"
+          class="form-control {% if errors.get('password') %}is-invalid{% endif %}"
+          autocomplete="new-password"
+          required
+          minlength="8"
+        >
+        <div class="form-text">Minimum 8 characters with uppercase, lowercase, and a number.</div>
+        {% if errors.get('password') %}
+          <div class="invalid-feedback d-block">{{ errors['password'] }}</div>
+        {% endif %}
+      </div>
+
+      <div class="mb-3">
+        <label for="confirm_password" class="form-label">Confirm password</label>
+        <input
+          type="password"
+          id="confirm_password"
+          name="confirm_password"
+          class="form-control {% if errors.get('confirm_password') %}is-invalid{% endif %}"
+          autocomplete="new-password"
+          required
+          minlength="8"
+        >
+        {% if errors.get('confirm_password') %}
+          <div class="invalid-feedback">{{ errors['confirm_password'] }}</div>
+        {% endif %}
+      </div>
+
+      <div class="form-check mb-4">
+        <input
+          class="form-check-input {% if errors.get('privacy_consent') %}is-invalid{% endif %}"
+          type="checkbox"
+          id="privacy_consent"
+          name="privacy_consent"
+          required
+        >
+        <label class="form-check-label" for="privacy_consent" style="font-size: 13px; color: var(--ink-secondary);">
+          I understand how ResumeIQ stores and deletes uploaded resumes as described in the <a href="{{ url_for('main.privacy') }}" target="_blank" rel="noopener">privacy notice</a>.
+        </label>
+        {% if errors.get('privacy_consent') %}
+          <div class="invalid-feedback d-block">{{ errors['privacy_consent'] }}</div>
+        {% endif %}
+      </div>
+
+      <button type="submit" class="btn btn-primary w-100" data-loading-text="Creating account...">Create account</button>
+    </form>
+
+    <div class="text-center mt-4 pt-3 border-top" style="font-size: 13.5px; color: var(--ink-secondary);">
+      Already have an account? <a href="{{ url_for('auth.login') }}" class="fw-medium">Sign in</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

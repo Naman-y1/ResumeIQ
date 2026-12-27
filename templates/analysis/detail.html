@@ -1,0 +1,473 @@
+{% extends "app_base.html" %}
+{% block title %}{{ analysis.display_title }} — {{ app_name }}{% endblock %}
+{% block page_title %}{{ analysis.display_title }}{% endblock %}
+{% block page_subtitle %}
+  <div style="font-size: 13px; color: var(--ink-muted);">
+    Analyzed {{ analysis.created_at|fmt_datetime }} against
+    {% if analysis.resume %}
+      <a href="{{ url_for('resume.detail', resume_id=analysis.resume.id) }}">{{ analysis.resume.original_filename }}</a>
+    {% else %}
+      uploaded resume
+    {% endif %}
+  </div>
+{% endblock %}
+
+{% block topbar_actions %}
+  {% if analysis.resume %}
+    <a href="{{ url_for('resume.download', resume_id=analysis.resume.id) }}" class="btn btn-outline-secondary btn-sm d-none d-md-inline-flex">
+      <i data-lucide="file-text" class="riq-icon"></i>
+      <span>Resume</span>
+    </a>
+  {% endif %}
+  <a href="{{ url_for('analysis.download_pdf', analysis_id=analysis.id) }}" class="btn btn-primary btn-sm">
+    <i data-lucide="download" class="riq-icon"></i>
+    <span>Download PDF report</span>
+  </a>
+{% endblock %}
+
+{% block content %}
+{% set explanation = analysis.score_explanation_json or {} %}
+{% set kw = analysis.keyword_analysis_json or {} %}
+{% set section_feedback = analysis.section_feedback_json or [] %}
+{% set suggestions = analysis.suggestions_json or [] %}
+
+{% if analysis.resume and analysis.resume.parse_warning %}
+  <div class="riq-warning-box mb-4 d-flex gap-3 align-items-start" role="alert">
+    <i data-lucide="alert-triangle" class="riq-icon mt-1" style="color: var(--warning);"></i>
+    <div>
+      <div class="fw-semibold mb-1">Resume text warning ({{ analysis.resume.parse_status }})</div>
+      <div>{{ analysis.resume.parse_warning }}</div>
+    </div>
+  </div>
+{% endif %}
+
+<!-- Application Tracker Quick-Update Bar -->
+<section class="riq-card mb-4">
+  <div class="riq-card-body py-3">
+    <form method="post" action="{{ url_for('analysis.update_tracking', analysis_id=analysis.id) }}" class="row g-2 align-items-end">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-sm-4 col-md-2">
+        <label for="detail_status" class="form-label mb-1" style="font-size: 12px;">Application stage</label>
+        <select id="detail_status" name="application_status" class="form-select form-select-sm">
+          {% for key, label in application_statuses %}
+            <option value="{{ key }}" {% if analysis.application_status == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-4 col-md-2">
+        <label for="detail_followup" class="form-label mb-1" style="font-size: 12px;">Follow-up date</label>
+        <input type="date" id="detail_followup" name="follow_up_date" class="form-control form-control-sm" value="{{ analysis.follow_up_date.isoformat() if analysis.follow_up_date else '' }}">
+      </div>
+      <div class="col-sm-4 col-md-3">
+        <label for="detail_url" class="form-label mb-1" style="font-size: 12px;">Posting URL</label>
+        <input type="url" id="detail_url" name="job_url" class="form-control form-control-sm" value="{{ analysis.job_url or '' }}" placeholder="https://...">
+      </div>
+      <div class="col-md-3">
+        <label for="detail_notes" class="form-label mb-1" style="font-size: 12px;">Tracker notes</label>
+        <input type="text" id="detail_notes" name="application_notes" class="form-control form-control-sm" value="{{ analysis.application_notes or '' }}" placeholder="Interview date, recruiter name...">
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-outline-secondary btn-sm flex-grow-1">Save stage</button>
+        <a href="{{ url_for('analysis.compare', from_analysis_id=analysis.id) }}" class="btn btn-soft-indigo btn-sm" title="Compare two resume versions against this JD">Compare</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- Score Overview Row -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-4">
+    <section class="riq-card h-100">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Overall alignment</h2>
+        <span class="riq-score-pill riq-score-{{ analysis.score_band }}">{{ analysis.score_band_label }}</span>
+      </div>
+      <div class="riq-card-body text-center">
+        <div class="riq-gauge-box my-2">
+          <canvas id="analysisGaugeChart" aria-label="Overall alignment score gauge"></canvas>
+          <div class="riq-gauge-center">
+            <span class="mono fw-semibold" style="font-size: 32px; line-height: 1; color: var(--ink-primary);">{{ "%.1f"|format(analysis.overall_score) }}%</span>
+            <span style="font-size: 12px; color: var(--ink-muted); margin-top: 4px;">Match estimate</span>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-around pt-3 mt-3 border-top" style="font-size: 13px;">
+          <div>
+            <div class="mono fw-semibold" style="font-size: 17px; color: var(--success);">{{ analysis.matched_skill_count }}</div>
+            <div style="color: var(--ink-muted);">Matched</div>
+          </div>
+          <div>
+            <div class="mono fw-semibold" style="font-size: 17px; color: var(--danger);">{{ analysis.missing_skill_count }}</div>
+            <div style="color: var(--ink-muted);">Missing</div>
+          </div>
+          <div>
+            <div class="mono fw-semibold" style="font-size: 17px; color: var(--ink-primary);">{{ "%.0f"|format(analysis.keyword_coverage_score) }}%</div>
+            <div style="color: var(--ink-muted);">Keywords</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-lg-8">
+    <section class="riq-card h-100">
+      <div class="riq-card-header">
+        <div>
+          <h2 class="h6 mb-0">Transparent score breakdown</h2>
+          <div style="font-size: 12.5px; color: var(--ink-muted);">Exact weighted components used to calculate your alignment estimate</div>
+        </div>
+        <span class="mono" style="font-size: 12px; color: var(--ink-muted);">
+          Cosine: {{ "%.3f"|format(explanation.get('raw_cosine_similarity', 0)) }}
+        </span>
+      </div>
+      <div class="riq-card-body">
+        <div style="height: 175px; position: relative;" class="mb-3">
+          <canvas id="componentBreakdownChart" aria-label="Score component breakdown chart"></canvas>
+        </div>
+
+        <div class="riq-notice">
+          <div class="fw-medium mb-1">Formula &amp; limitations</div>
+          <div class="mb-1" style="font-size: 13px;">{{ explanation.get('formula', '') }}</div>
+          <div style="font-size: 12.5px; color: var(--ink-secondary);">{{ explanation.get('disclaimer', '') }}</div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Skill Comparison Section -->
+<section class="riq-card mb-4">
+  <div class="riq-card-header pb-3 border-bottom flex-wrap">
+    <div>
+      <h2 class="h6 mb-0">Skill comparison</h2>
+      <div style="font-size: 12.5px; color: var(--ink-muted);">
+        {{ analysis.matched_skill_count }} of {{ analysis.jd_skill_count }} detected job-description skills found on your resume
+      </div>
+    </div>
+    <div style="width: 240px;">
+      <label for="skillFilterInput" class="visually-hidden">Filter skills</label>
+      <input type="search" id="skillFilterInput" class="form-control form-control-sm" placeholder="Filter skills or categories">
+    </div>
+  </div>
+  <div class="riq-card-body">
+    <div class="row g-4">
+      <div class="col-lg-6">
+        <h3 class="h6 mb-3 d-flex align-items-center gap-2">
+          <i data-lucide="check-circle-2" class="riq-icon" style="color: var(--success);"></i>
+          <span>Matched skills ({{ analysis.matched_skill_count }})</span>
+        </h3>
+        {% if matched_by_cat %}
+          <div class="d-flex flex-column gap-3">
+            {% for cat, skills in matched_by_cat.items() %}
+              <div>
+                <div class="mb-2" style="font-size: 12.5px; font-weight: 500; color: var(--ink-secondary);">{{ cat }}</div>
+                <div class="d-flex flex-wrap gap-2">
+                  {% for s in skills %}
+                    <span class="riq-tag riq-tag-matched" data-skill-item data-skill-name="{{ s.skill_name }}" data-skill-category="{{ cat }}">
+                      {{ s.skill_name }}
+                      {% if s.importance != 'standard' %}
+                        <span class="riq-importance-dot">{{ s.importance }}</span>
+                      {% endif %}
+                    </span>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">No job-description taxonomy skills were matched on this resume.</p>
+        {% endif %}
+      </div>
+
+      <div class="col-lg-6">
+        <h3 class="h6 mb-3 d-flex align-items-center gap-2">
+          <i data-lucide="alert-circle" class="riq-icon" style="color: var(--danger);"></i>
+          <span>Missing from resume ({{ analysis.missing_skill_count }})</span>
+        </h3>
+        {% if missing_by_cat %}
+          <div class="d-flex flex-column gap-3">
+            {% for cat, skills in missing_by_cat.items() %}
+              <div>
+                <div class="mb-2" style="font-size: 12.5px; font-weight: 500; color: var(--ink-secondary);">{{ cat }}</div>
+                <div class="d-flex flex-wrap gap-2">
+                  {% for s in skills %}
+                    <span class="riq-tag riq-tag-missing" data-skill-item data-skill-name="{{ s.skill_name }}" data-skill-category="{{ cat }}">
+                      {{ s.skill_name }}
+                      {% if s.importance != 'standard' %}
+                        <span class="riq-importance-dot">{{ s.importance }}</span>
+                      {% endif %}
+                    </span>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">Every detected taxonomy skill from the job description appears on your resume.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if extra_by_cat %}
+      <div class="mt-4 pt-3 border-top">
+        <div class="fw-medium mb-2" style="font-size: 13px; color: var(--ink-secondary);">
+          Additional skills detected on your resume (not explicitly requested in posting)
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          {% for cat, skills in extra_by_cat.items() %}
+            {% for s in skills %}
+              <span class="riq-tag riq-tag-muted" style="font-size: 12.5px;" data-skill-item data-skill-name="{{ s.skill_name }}" data-skill-category="{{ cat }}">{{ s.skill_name }}</span>
+            {% endfor %}
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<!-- Keyword Analysis & Category Coverage -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <section class="riq-card h-100">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Job-description keyword analysis</h2>
+        <span class="mono fw-semibold" style="font-size: 13px; color: var(--accent);">
+          {{ (kw.get('matched_keywords') or [])|length }}/{{ (kw.get('jd_keywords') or [])|length }} ({{ "%.1f"|format(kw.get('coverage_pct', 0)) }}%)
+        </span>
+      </div>
+      <div class="riq-card-body">
+        <div class="progress mb-4" style="height: 8px; background: var(--bg-subtle);">
+          <div class="progress-bar" style="width: {{ kw.get('coverage_pct', 0) }}%; background: var(--accent);"></div>
+        </div>
+
+        <div class="mb-3">
+          <div class="fw-medium mb-2" style="font-size: 13px; color: var(--ink-secondary);">Present in resume</div>
+          <div class="d-flex flex-wrap gap-1">
+            {% for term in kw.get('matched_keywords', []) %}
+              <span class="riq-tag riq-tag-matched" style="font-size: 12.5px;">{{ term }}</span>
+            {% else %}
+              <span style="font-size: 13.5px; color: var(--ink-muted);">None detected</span>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div>
+          <div class="fw-medium mb-2" style="font-size: 13px; color: var(--ink-secondary);">Not present in resume</div>
+          <div class="d-flex flex-wrap gap-1">
+            {% for term in kw.get('missing_keywords', []) %}
+              <span class="riq-tag riq-tag-missing" style="font-size: 12.5px;">{{ term }}</span>
+            {% else %}
+              <span style="font-size: 13.5px; color: var(--ink-muted);">All top posting keywords are covered</span>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-lg-5">
+    <section class="riq-card h-100">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Coverage by skill category</h2>
+      </div>
+      <div class="riq-card-body">
+        {% set cats = kw.get('category_breakdown', []) %}
+        {% if cats %}
+          <div class="d-flex flex-column gap-3">
+            {% for cat in cats %}
+              <div>
+                <div class="d-flex justify-content-between align-items-baseline mb-1" style="font-size: 13px;">
+                  <span class="fw-medium">{{ cat.category }}</span>
+                  <span class="mono" style="font-size: 12px; color: var(--ink-secondary);">{{ cat.matched }}/{{ cat.total }} ({{ "%.0f"|format(cat.coverage_pct) }}%)</span>
+                </div>
+                <div class="progress" style="height: 6px; background: var(--bg-subtle);">
+                  <div class="progress-bar" style="width: {{ cat.coverage_pct }}%; background: {% if cat.coverage_pct >= 75 %}var(--success){% elif cat.coverage_pct >= 40 %}var(--accent){% else %}var(--danger){% endif %};"></div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">No structured skill categories were detected in the job description.</p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Semantic Conceptual Bridges -->
+{% set matched_concepts = explanation.get('matched_concepts') or [] %}
+{% set missing_concepts = explanation.get('missing_concepts') or [] %}
+{% if matched_concepts or missing_concepts %}
+<section class="riq-card mb-4">
+  <div class="riq-card-header pb-3 border-bottom flex-wrap">
+    <div>
+      <h2 class="h6 mb-0">Semantic capability overlap</h2>
+      <div style="font-size: 12.5px; color: var(--ink-muted);">Conceptual matches detected beyond exact wording (blended with TF-IDF cosine similarity)</div>
+    </div>
+    <span class="mono" style="font-size: 12.5px; color: var(--accent);">
+      {{ matched_concepts|length }}/{{ matched_concepts|length + missing_concepts|length }} clusters ({{ "%.0f"|format(explanation.get('concept_overlap_score', 0)) }}%)
+    </span>
+  </div>
+  <div class="riq-card-body">
+    <div class="row g-3">
+      {% for mc in matched_concepts %}
+        <div class="col-md-6">
+          <div class="p-3 rounded-3 border h-100" style="border-color: var(--success-border) !important; background: var(--success-soft);">
+            <div class="fw-medium mb-1" style="font-size: 13.5px; color: #065f46;">{{ mc.cluster }}</div>
+            <div style="font-size: 12.5px; color: var(--ink-secondary);">
+              <strong>Posting:</strong> <span class="mono">{{ mc.jd_phrases|join(', ') }}</span><br>
+              <strong>Your resume:</strong> <span class="mono">{{ mc.resume_phrases|join(', ') }}</span>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+      {% for miss in missing_concepts %}
+        <div class="col-md-6">
+          <div class="p-3 rounded-3 border h-100" style="border-color: var(--danger-border) !important; background: var(--danger-soft);">
+            <div class="fw-medium mb-1" style="font-size: 13.5px; color: #9f1239;">{{ miss.cluster }} (Not detected)</div>
+            <div style="font-size: 12.5px; color: var(--ink-secondary);">
+              <strong>Posting concepts:</strong> <span class="mono">{{ miss.jd_phrases|join(', ') }}</span>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<!-- Evidence-Based Improvement Suggestions -->
+<section class="riq-card mb-4">
+  <div class="riq-card-header pb-3 border-bottom">
+    <div>
+      <h2 class="h6 mb-0">Evidence-based improvement suggestions</h2>
+      <div style="font-size: 12.5px; color: var(--ink-muted);">Prioritized recommendations grounded in your document—never fabricate skills or experience</div>
+    </div>
+  </div>
+  <div class="riq-card-body">
+    <div class="d-flex flex-column gap-3">
+      {% for item in suggestions %}
+        <article class="riq-suggestion riq-suggestion-{{ item.priority }}">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h3 class="h6 mb-0">{{ item.title }}</h3>
+            <div class="d-flex align-items-center gap-2">
+              <span class="riq-tag riq-tag-muted" style="font-size: 12px;">{{ item.category }}</span>
+              <span class="riq-score-pill {% if item.priority == 'high' %}riq-score-developing{% elif item.priority == 'medium' %}riq-score-moderate{% else %}riq-score-strong{% endif %}" style="font-size: 11.5px;">
+                {{ item.priority|capitalize }} priority
+              </span>
+            </div>
+          </div>
+          <p class="mb-2" style="font-size: 14px; color: var(--ink-secondary);">{{ item.rationale }}</p>
+          <div class="mb-2" style="font-size: 13px; color: var(--ink-primary);">
+            <strong>Observed evidence:</strong> {{ item.evidence }}
+          </div>
+          <div style="font-size: 13.5px; color: var(--ink-primary);">
+            <strong>Recommended next step:</strong> {{ item.action }}
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- Interactive Bullet-Point Coach (STAR / XYZ) -->
+{% if bullet_coach and bullet_coach['items'] %}
+<section class="riq-card mb-4">
+  <div class="riq-card-header pb-3 border-bottom flex-wrap">
+    <div>
+      <h2 class="h6 mb-0">Bullet-point coach (STAR / XYZ)</h2>
+      <div style="font-size: 12.5px; color: var(--ink-muted);">{{ bullet_coach.ethical_note }}</div>
+    </div>
+    <span class="mono" style="font-size: 12.5px; color: var(--ink-secondary);">
+      {{ bullet_coach.strong_count }} quantified · {{ bullet_coach.needs_work_count }} suggested edits
+    </span>
+  </div>
+  <div class="riq-card-body d-flex flex-column gap-3">
+    {% for b in bullet_coach['items'][:6] %}
+      <div class="p-3 rounded-3 border" style="border-color: var(--border-subtle) !important; background: var(--bg-canvas);">
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+          <div style="font-size: 13.5px;"><strong>Original:</strong> {{ b.original }}</div>
+          <span class="riq-score-pill {% if b.status == 'strong' %}riq-score-strong{% elif b.status == 'polish' %}riq-score-moderate{% else %}riq-score-developing{% endif %} flex-shrink-0" style="font-size: 11.5px;">
+            {% if b.status == 'strong' %}Quantified{% elif b.status == 'polish' %}Polish verb{% else %}Add metric{% endif %}
+          </span>
+        </div>
+        {% if b.status != 'strong' %}
+          <div class="d-flex gap-2 align-items-start mt-2">
+            <textarea id="analysis_bullet_{{ loop.index }}" rows="2" class="form-control form-control-sm">{{ b.template }}</textarea>
+            <button type="button" class="btn btn-outline-secondary btn-sm flex-shrink-0" data-copy-target="analysis_bullet_{{ loop.index }}">Copy</button>
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<!-- Section Feedback & Methodology Limitations -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <section class="riq-card h-100">
+      <div class="riq-card-header pb-3 border-bottom">
+        <h2 class="h6 mb-0">Resume section audit</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="table riq-table">
+          <thead>
+            <tr>
+              <th>Section</th>
+              <th>Status</th>
+              <th>Observation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in section_feedback %}
+              <tr>
+                <td class="fw-medium text-nowrap">{{ row.section }}</td>
+                <td>
+                  <span class="riq-score-pill {% if row.status == 'strong' %}riq-score-strong{% elif row.status == 'moderate' %}riq-score-moderate{% else %}riq-score-developing{% endif %}" style="font-size: 12px;">
+                    {{ row.status|capitalize }}
+                  </span>
+                </td>
+                <td style="font-size: 13.5px; color: var(--ink-secondary);">{{ row.detail }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-lg-5">
+    <section class="riq-card h-100">
+      <div class="riq-card-header pb-3 border-bottom">
+        <h2 class="h6 mb-0">Scoring limitations &amp; actions</h2>
+      </div>
+      <div class="riq-card-body d-flex flex-column justify-content-between gap-4">
+        <ul class="mb-0 ps-3 d-flex flex-column gap-2" style="font-size: 13.5px; color: var(--ink-secondary);">
+          {% for note in explanation.get('limitations', []) %}
+            <li>{{ note }}</li>
+          {% endfor %}
+        </ul>
+
+        <div class="pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <a href="{{ url_for('analysis.new_analysis', resume_id=analysis.resume_id) }}" class="btn btn-soft-indigo btn-sm">Analyze another role</a>
+          <form
+            method="post"
+            action="{{ url_for('analysis.delete', analysis_id=analysis.id) }}"
+            data-confirm-title="Delete analysis report"
+            data-confirm-message="Permanently delete this analysis for '{{ analysis.display_title }}'?"
+            data-confirm-action="Delete analysis"
+          >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-soft-danger btn-sm">Delete report</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script type="application/json" id="analysis-chart-data">
+{{ chart_payload|tojson }}
+</script>
+{% endblock %}

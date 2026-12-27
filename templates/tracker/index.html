@@ -1,0 +1,155 @@
+{% extends "app_base.html" %}
+{% block title %}Job application tracker — {{ app_name }}{% endblock %}
+{% block page_title %}Job application tracker{% endblock %}
+{% block page_subtitle %}
+  <div style="font-size: 13px; color: var(--ink-muted);">Track every analyzed role from saved draft through interviews and offers</div>
+{% endblock %}
+
+{% block content %}
+{% if summary.due_followups %}
+  <div class="riq-warning-box mb-4 d-flex gap-3 align-items-start" role="status">
+    <i data-lucide="calendar-clock" class="riq-icon mt-1" style="color: var(--warning);"></i>
+    <div>
+      <div class="fw-semibold mb-1">{{ summary.due_followups|length }} follow-up(s) due or overdue</div>
+      <div style="font-size: 13px;">
+        {% for due in summary.due_followups[:4] %}
+          <a href="{{ url_for('analysis.detail', analysis_id=due.id) }}" class="fw-medium">{{ due.display_title }}</a> ({{ due.follow_up_date.isoformat() }}){% if not loop.last %}, {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+<!-- Pipeline Status KPI Strip -->
+<div class="row g-2 mb-4">
+  <div class="col-6 col-md-4 col-lg-2">
+    <a href="{{ url_for('tracker.index') }}" class="text-decoration-none d-block h-100">
+      <div class="riq-stat-card p-3 {% if not selected_status %}border-primary{% endif %}" style="{% if not selected_status %}border-color: var(--accent) !important; background: var(--accent-soft);{% endif %}">
+        <div class="riq-stat-label mb-1">All roles</div>
+        <div class="riq-stat-value" style="font-size: 22px;">{{ summary.total }}</div>
+      </div>
+    </a>
+  </div>
+  {% for key, label in summary.statuses[:5] %}
+    <div class="col-6 col-md-4 col-lg-2">
+      <a href="{{ url_for('tracker.index', status=key, q=search_query) }}" class="text-decoration-none d-block h-100">
+        <div class="riq-stat-card p-3" style="{% if selected_status == key %}border-color: var(--accent) !important; background: var(--accent-soft);{% endif %}">
+          <div class="riq-stat-label mb-1">{{ label }}</div>
+          <div class="riq-stat-value" style="font-size: 22px;">{{ summary.counts.get(key, 0) }}</div>
+        </div>
+      </a>
+    </div>
+  {% endfor %}
+</div>
+
+<section class="riq-card">
+  <div class="riq-card-body pb-3 border-bottom">
+    <form method="get" action="{{ url_for('tracker.index') }}" class="row g-2 align-items-center">
+      {% if selected_status %}
+        <input type="hidden" name="status" value="{{ selected_status }}">
+      {% endif %}
+      <div class="col-md-7">
+        <label for="trackerSearch" class="visually-hidden">Search tracked applications</label>
+        <input type="search" id="trackerSearch" name="q" class="form-control form-control-sm" value="{{ search_query }}" placeholder="Search by role, company, or notes">
+      </div>
+      <div class="col-md-3">
+        <label for="trackerStatus" class="visually-hidden">Filter status</label>
+        <select id="trackerStatus" name="status" class="form-select form-select-sm">
+          <option value="">All statuses</option>
+          {% for key, label in summary.statuses %}
+            <option value="{{ key }}" {% if selected_status == key %}selected{% endif %}>{{ label }} ({{ summary.counts.get(key, 0) }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Apply</button>
+        {% if selected_status or search_query %}
+          <a href="{{ url_for('tracker.index') }}" class="btn btn-outline-secondary btn-sm">Clear</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+
+  {% if summary['items'] %}
+    <div class="list-group list-group-flush">
+      {% for item in summary['items'] %}
+        <div class="list-group-item p-4 border-bottom" style="border-color: var(--border-subtle) !important;">
+          <div class="row g-3 align-items-start">
+            <div class="col-lg-5">
+              <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                <a href="{{ url_for('analysis.detail', analysis_id=item.id) }}" class="fw-semibold" style="color: var(--ink-primary); font-size: 15px;">
+                  {{ item.display_title }}
+                </a>
+                <span class="riq-score-pill riq-score-{{ item.score_band }}">{{ "%.1f"|format(item.overall_score) }}%</span>
+              </div>
+              <div class="d-flex flex-wrap gap-2 mb-2" style="font-size: 12.5px; color: var(--ink-muted);">
+                <span>Resume: {{ item.resume.original_filename if item.resume else '—' }}</span>
+                <span>&middot;</span>
+                <span>Analyzed {{ item.created_at|fmt_date }}</span>
+                {% if item.applied_at %}
+                  <span>&middot;</span>
+                  <span>Applied {{ item.applied_at|fmt_date }}</span>
+                {% endif %}
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <a href="{{ url_for('analysis.detail', analysis_id=item.id) }}" class="btn btn-outline-secondary btn-sm">Open report</a>
+                <a href="{{ url_for('analysis.compare', from_analysis_id=item.id) }}" class="btn btn-outline-secondary btn-sm">Compare versions</a>
+                {% if item.job_url %}
+                  <a href="{{ item.job_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-soft-indigo btn-sm">
+                    <span>Job posting</span>
+                    <i data-lucide="external-link" class="riq-icon"></i>
+                  </a>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="col-lg-7">
+              <form method="post" action="{{ url_for('analysis.update_tracking', analysis_id=item.id) }}" class="row g-2 align-items-end">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="tracker">
+
+                <div class="col-sm-4">
+                  <label for="status_{{ item.id }}" class="form-label mb-1" style="font-size: 12px;">Stage</label>
+                  <select id="status_{{ item.id }}" name="application_status" class="form-select form-select-sm">
+                    {% for key, label in summary.statuses %}
+                      <option value="{{ key }}" {% if item.application_status == key %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="col-sm-4">
+                  <label for="followup_{{ item.id }}" class="form-label mb-1" style="font-size: 12px;">Follow-up date</label>
+                  <input type="date" id="followup_{{ item.id }}" name="follow_up_date" class="form-control form-control-sm" value="{{ item.follow_up_date.isoformat() if item.follow_up_date else '' }}">
+                </div>
+
+                <div class="col-sm-4">
+                  <label for="url_{{ item.id }}" class="form-label mb-1" style="font-size: 12px;">Posting URL</label>
+                  <input type="url" id="url_{{ item.id }}" name="job_url" class="form-control form-control-sm" value="{{ item.job_url or '' }}" placeholder="https://...">
+                </div>
+
+                <div class="col-sm-9">
+                  <label for="notes_{{ item.id }}" class="form-label mb-1" style="font-size: 12px;">Notes</label>
+                  <input type="text" id="notes_{{ item.id }}" name="application_notes" class="form-control form-control-sm" value="{{ item.application_notes or '' }}" placeholder="Recruiter contact, interview prep, or tailoring notes...">
+                </div>
+
+                <div class="col-sm-3">
+                  <button type="submit" class="btn btn-primary btn-sm w-100">Save</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="riq-empty-state">
+      <div class="riq-empty-icon"><i data-lucide="briefcase" class="riq-icon"></i></div>
+      <h2 class="h6 mb-1">No tracked applications match this view</h2>
+      <p class="mb-3" style="font-size: 14px; color: var(--ink-secondary);">
+        Every job match analysis you run automatically appears here so you can track applications and follow-up dates.
+      </p>
+      <a href="{{ url_for('analysis.new_analysis') }}" class="btn btn-primary btn-sm">Run a new analysis</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

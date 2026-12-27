@@ -1,0 +1,312 @@
+{% extends "app_base.html" %}
+{% block title %}{{ resume.original_filename }} — {{ app_name }}{% endblock %}
+{% block page_title %}Parsed resume{% endblock %}
+{% block page_subtitle %}
+  <div style="font-size: 13px; color: var(--ink-muted);">{{ resume.original_filename }} · Uploaded {{ resume.created_at|fmt_datetime }}</div>
+{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ url_for('resume.download', resume_id=resume.id) }}" class="btn btn-outline-secondary btn-sm">
+    <i data-lucide="download" class="riq-icon"></i>
+    <span>Download file</span>
+  </a>
+  <a href="{{ url_for('analysis.new_analysis', resume_id=resume.id) }}" class="btn btn-primary btn-sm">
+    <i data-lucide="file-search" class="riq-icon"></i>
+    <span>Match to job</span>
+  </a>
+{% endblock %}
+
+{% block content %}
+{% set meta = resume.parsed_metadata_json or {} %}
+{% set contact = meta.get('contact') or {} %}
+{% set sections = meta.get('sections') or {} %}
+{% set section_items = meta.get('section_items') or {} %}
+{% set metrics = meta.get('metrics') or {} %}
+{% set layout_diag = meta.get('layout_diagnostics') or {} %}
+
+{% if resume.parse_warning %}
+  <div class="riq-warning-box mb-4 d-flex gap-3 align-items-start" role="alert">
+    <i data-lucide="alert-triangle" class="riq-icon mt-1" style="color: var(--warning);"></i>
+    <div>
+      <div class="fw-semibold mb-1">Document extraction notice ({{ resume.parse_status }})</div>
+      <div>{{ resume.parse_warning }}</div>
+    </div>
+  </div>
+{% endif %}
+
+<!-- Summary KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Detected skills</div>
+      <div class="riq-stat-value" style="color: var(--accent);">{{ resume.extracted_skills|length }}</div>
+      <div class="riq-stat-meta">Taxonomy-matched terms</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Word count</div>
+      <div class="riq-stat-value">{{ resume.word_count }}</div>
+      <div class="riq-stat-meta">{{ resume.page_count }} page(s) · {{ resume.file_size_bytes|fmt_filesize }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Quantified bullets</div>
+      <div class="riq-stat-value">{{ metrics.get('quantified_bullet_count', 0) }}</div>
+      <div class="riq-stat-meta">Of {{ metrics.get('bullet_count', 0) }} bullet lines</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Linked analyses</div>
+      <div class="riq-stat-value">{{ resume.analyses|length }}</div>
+      <div class="riq-stat-meta">Role match reports</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5 d-flex flex-column gap-4">
+    <!-- Detected Contact Details (never invented) -->
+    <section class="riq-card">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Detected contact details</h2>
+        <span style="font-size: 12px; color: var(--ink-muted);">Extracted only</span>
+      </div>
+      <div class="riq-card-body">
+        <dl class="row mb-0" style="font-size: 14px;">
+          <dt class="col-4 fw-medium" style="color: var(--ink-secondary);">Name</dt>
+          <dd class="col-8 mb-2">{{ contact.get('name') or 'Not detected' }}</dd>
+
+          <dt class="col-4 fw-medium" style="color: var(--ink-secondary);">Email</dt>
+          <dd class="col-8 mb-2 mono" style="font-size: 13px;">{{ contact.get('email') or 'Not detected' }}</dd>
+
+          <dt class="col-4 fw-medium" style="color: var(--ink-secondary);">Phone</dt>
+          <dd class="col-8 mb-2 mono" style="font-size: 13px;">{{ contact.get('phone') or 'Not detected' }}</dd>
+
+          <dt class="col-4 fw-medium" style="color: var(--ink-secondary);">LinkedIn</dt>
+          <dd class="col-8 mb-2 text-break" style="font-size: 13px;">{{ contact.get('linkedin') or 'Not detected' }}</dd>
+
+          <dt class="col-4 fw-medium" style="color: var(--ink-secondary);">GitHub</dt>
+          <dd class="col-8 mb-2 text-break" style="font-size: 13px;">{{ contact.get('github') or 'Not detected' }}</dd>
+
+          <dt class="col-4 fw-medium" style="color: var(--ink-secondary);">Portfolio</dt>
+          <dd class="col-8 mb-0 text-break" style="font-size: 13px;">{{ contact.get('portfolio') or 'Not detected' }}</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- Section Presence Map -->
+    <section class="riq-card">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Detected sections</h2>
+      </div>
+      <div class="riq-card-body">
+        <div class="d-flex flex-column gap-2">
+          {% for key, label in [('summary', 'Professional Summary'), ('experience', 'Work Experience'), ('education', 'Education'), ('projects', 'Projects'), ('skills', 'Skills'), ('certifications', 'Certifications')] %}
+            <div class="d-flex justify-content-between align-items-center py-2 border-bottom" style="border-color: var(--border-subtle) !important; font-size: 14px;">
+              <span>{{ label }}</span>
+              {% if sections.get(key) %}
+                <span class="riq-tag riq-tag-matched" style="font-size: 12px;">Detected</span>
+              {% else %}
+                <span class="riq-tag riq-tag-muted" style="font-size: 12px;">Not detected</span>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <!-- PDF / DOCX Parser-Friendliness & Layout Diagnostics -->
+    {% if layout_diag %}
+      <section class="riq-card">
+        <div class="riq-card-header">
+          <h2 class="h6 mb-0">Layout &amp; parser health</h2>
+          {% set lstatus = layout_diag.get('status', 'clean') %}
+          <span class="riq-score-pill {% if lstatus == 'clean' %}riq-score-strong{% elif lstatus == 'caution' %}riq-score-moderate{% else %}riq-score-developing{% endif %}">
+            {{ layout_diag.get('parser_friendliness_score', 100) }}/100
+          </span>
+        </div>
+        <div class="riq-card-body">
+          <ul class="mb-0 ps-3 d-flex flex-column gap-2" style="font-size: 13.5px; color: var(--ink-secondary);">
+            {% for finding in layout_diag.get('findings', []) %}
+              <li>{{ finding }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      </section>
+    {% endif %}
+
+    <!-- Delete Resume -->
+    <section class="riq-card">
+      <div class="riq-card-body d-flex justify-content-between align-items-center gap-3">
+        <div>
+          <div class="fw-medium" style="font-size: 14px;">Remove this resume</div>
+          <div style="font-size: 12.5px; color: var(--ink-muted);">Permanently deletes the file and linked analyses</div>
+        </div>
+        <form
+          method="post"
+          action="{{ url_for('resume.delete', resume_id=resume.id) }}"
+          data-confirm-title="Delete resume"
+          data-confirm-message="Delete '{{ resume.original_filename }}' and its {{ resume.analyses|length }} linked analysis report(s)?"
+          data-confirm-action="Delete resume"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-soft-danger btn-sm">Delete</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-lg-7 d-flex flex-column gap-4">
+    <!-- Extracted Skills Grouped by Category -->
+    <section class="riq-card">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Extracted skills by category</h2>
+        <span class="mono" style="font-size: 12px; color: var(--ink-muted);">{{ resume.extracted_skills|length }} total</span>
+      </div>
+      <div class="riq-card-body">
+        {% set grouped = resume.skills_by_category %}
+        {% if grouped %}
+          <div class="d-flex flex-column gap-3">
+            {% for category, items in grouped.items() %}
+              <div>
+                <div class="fw-medium mb-2" style="font-size: 13px; color: var(--ink-secondary);">{{ category }}</div>
+                <div class="d-flex flex-wrap gap-2">
+                  {% for item in items %}
+                    <span class="riq-tag riq-tag-indigo">
+                      {{ item.skill_name }}
+                      {% if item.frequency > 1 %}<span class="riq-importance-dot">{{ item.frequency }}x</span>{% endif %}
+                    </span>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            No taxonomy skills were detected in this document. Ensure skills appear in selectable text.
+          </p>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- Extracted Section Previews -->
+    <section class="riq-card">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Extracted section snippets</h2>
+      </div>
+      <div class="riq-card-body">
+        {% set has_any_snippet = namespace(val=false) %}
+        {% for key, label in [('experience', 'Work Experience'), ('projects', 'Projects'), ('education', 'Education'), ('certifications', 'Certifications')] %}
+          {% set lines = section_items.get(key) or [] %}
+          {% if lines %}
+            {% set has_any_snippet.val = true %}
+            <div class="mb-3 pb-3 border-bottom" style="border-color: var(--border-subtle) !important;">
+              <div class="fw-medium mb-2" style="font-size: 13.5px;">{{ label }}</div>
+              <ul class="mb-0 ps-3" style="font-size: 13.5px; color: var(--ink-secondary);">
+                {% for line in lines[:5] %}
+                  <li class="mb-1">{{ line }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+        {% endfor %}
+        {% if not has_any_snippet.val %}
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            Standard section headings were not detected in this file. Use clear headings such as Work Experience, Education, Projects, and Skills.
+          </p>
+        {% endif %}
+
+        {% if meta.get('top_keywords') %}
+          <div class="mt-3">
+            <div class="fw-medium mb-2" style="font-size: 13px; color: var(--ink-secondary);">Top document keywords</div>
+            <div class="d-flex flex-wrap gap-1">
+              {% for kw in meta.get('top_keywords', []) %}
+                <span class="riq-tag riq-tag-muted" style="font-size: 12px;">{{ kw }}</span>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- Interactive OCR / Extracted Text Review -->
+    <section class="riq-card">
+      <div class="riq-card-header pb-3 border-bottom flex-wrap">
+        <div>
+          <h2 class="h6 mb-0">Extracted text &amp; OCR review</h2>
+          <div style="font-size: 12.5px; color: var(--ink-muted);">Inspect the exact raw text parsers read, or correct scanned/OCR text and re-extract skills</div>
+        </div>
+        {% if resume.file_extension == 'pdf' %}
+          <form method="post" action="{{ url_for('resume.retry_ocr', resume_id=resume.id) }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline-secondary btn-sm">
+              <i data-lucide="scan-text" class="riq-icon"></i>
+              <span>Run OCR ({{ ocr_provider_name }})</span>
+            </button>
+          </form>
+        {% endif %}
+      </div>
+      <div class="riq-card-body">
+        <form method="post" action="{{ url_for('resume.review_text', resume_id=resume.id) }}" data-loading-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="reviewed_extracted_text" class="form-label">Selectable text seen by ResumeIQ</label>
+          <textarea
+            id="reviewed_extracted_text"
+            name="extracted_text"
+            rows="7"
+            class="form-control mono mb-3"
+            style="font-size: 12.5px;"
+            placeholder="Paste or fix OCR text here if your PDF was scanned..."
+          >{{ resume.extracted_text }}</textarea>
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span style="font-size: 12.5px; color: var(--ink-muted);">Saving recalculates contact info, sections, metrics, and taxonomy skills.</span>
+            <button type="submit" class="btn btn-primary btn-sm" data-loading-text="Re-parsing...">Save &amp; re-extract</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Interactive STAR / XYZ Bullet-Point Coach -->
+{% if bullet_coach and bullet_coach['items'] %}
+<section class="riq-card mt-4">
+  <div class="riq-card-header pb-3 border-bottom flex-wrap">
+    <div>
+      <h2 class="h6 mb-0">Interactive bullet-point coach (STAR / XYZ)</h2>
+      <div style="font-size: 12.5px; color: var(--ink-muted);">{{ bullet_coach.ethical_note }}</div>
+    </div>
+    <span class="mono" style="font-size: 12.5px; color: var(--ink-secondary);">
+      {{ bullet_coach.strong_count }} strong · {{ bullet_coach.needs_work_count }} to strengthen
+    </span>
+  </div>
+  <div class="riq-card-body d-flex flex-column gap-3">
+    {% for b in bullet_coach['items'] %}
+      <div class="p-3 rounded-3 border" style="border-color: var(--border-subtle) !important; background: var(--bg-canvas);">
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+          <div style="font-size: 13.5px; color: var(--ink-primary);"><strong>Original:</strong> {{ b.original }}</div>
+          <span class="riq-score-pill {% if b.status == 'strong' %}riq-score-strong{% elif b.status == 'polish' %}riq-score-moderate{% else %}riq-score-developing{% endif %} flex-shrink-0" style="font-size: 11.5px;">
+            {% if b.status == 'strong' %}Quantified{% elif b.status == 'polish' %}Polish verb{% else %}Add metric{% endif %}
+          </span>
+        </div>
+        {% if b.issues %}
+          <div class="mb-2" style="font-size: 12.5px; color: var(--ink-secondary);">
+            {{ b.issues|join(' · ') }}
+          </div>
+        {% endif %}
+        {% if b.status != 'strong' %}
+          <label for="coach_bullet_{{ loop.index }}" class="form-label mb-1" style="font-size: 12px; color: var(--ink-muted);">Editable truthful STAR/XYZ draft (replace placeholders with your real metrics)</label>
+          <div class="d-flex gap-2 align-items-start">
+            <textarea id="coach_bullet_{{ loop.index }}" rows="2" class="form-control form-control-sm">{{ b.template }}</textarea>
+            <button type="button" class="btn btn-outline-secondary btn-sm flex-shrink-0" data-copy-target="coach_bullet_{{ loop.index }}">Copy</button>
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

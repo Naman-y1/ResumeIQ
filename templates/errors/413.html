@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}File too large — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="riq-auth-wrap">
+  <div class="riq-auth-card text-center">
+    <div class="mono fw-semibold mb-2" style="color: var(--warning);">413</div>
+    <h1 class="h4 mb-2">File exceeds size limit</h1>
+    <p class="mb-4" style="color: var(--ink-secondary); font-size: 14px;">Uploaded files must be {{ limit_mb|default(5)|int }} MB or smaller. Compress or re-export your resume and try again.</p>
+    <a href="{{ url_for('resume.upload_and_list') if current_user.is_authenticated else url_for('main.landing') }}" class="btn btn-primary">Try another file</a>
+  </div>
+</div>
+{% endblock %}

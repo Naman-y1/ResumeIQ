@@ -1,0 +1,20 @@
+# Render Blueprint for deploying ResumeIQ with Gunicorn + managed MySQL/Redis
+services:
+  - type: web
+    name: resumeiq
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: REMEMBER_COOKIE_SECURE
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: RATELIMIT_STORAGE_URI
+        value: memory://

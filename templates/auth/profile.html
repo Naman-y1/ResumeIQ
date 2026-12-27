@@ -1,0 +1,217 @@
+{% extends "app_base.html" %}
+{% block title %}Profile settings — {{ app_name }}{% endblock %}
+{% block page_title %}Profile settings{% endblock %}
+{% block page_subtitle %}
+  <div style="font-size: 13px; color: var(--ink-muted);">Manage your account details, password, and data retention controls</div>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-7 d-flex flex-column gap-4">
+    <!-- Profile Details Card -->
+    <section class="riq-card">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Account information</h2>
+        <span class="mono" style="font-size: 12px; color: var(--ink-muted);">Joined {{ current_user.created_at|fmt_date }}</span>
+      </div>
+      <div class="riq-card-body">
+        <form method="post" action="{{ url_for('auth.profile') }}" novalidate data-loading-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="update_profile">
+
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="email_readonly" class="form-label mb-0">Email address</label>
+              {% if current_user.email_verified %}
+                <span class="riq-tag riq-tag-matched" style="font-size: 11.5px; padding: 2px 8px;">Verified</span>
+              {% else %}
+                <span class="riq-score-pill riq-score-moderate" style="font-size: 11.5px; padding: 2px 8px;">Unverified</span>
+              {% endif %}
+            </div>
+            <input type="email" id="email_readonly" class="form-control" value="{{ current_user.email }}" disabled readonly>
+            <div class="form-text">Your sign-in email is tied uniquely to your account.</div>
+          </div>
+
+          <div class="mb-3">
+            <label for="full_name" class="form-label">Full name</label>
+            <input
+              type="text"
+              id="full_name"
+              name="full_name"
+              class="form-control {% if profile_errors.get('full_name') %}is-invalid{% endif %}"
+              value="{{ request.form.get('full_name', current_user.full_name) }}"
+              required
+              minlength="2"
+              maxlength="120"
+            >
+            {% if profile_errors.get('full_name') %}
+              <div class="invalid-feedback">{{ profile_errors['full_name'] }}</div>
+            {% endif %}
+          </div>
+
+          <div class="mb-3">
+            <label for="target_role" class="form-label">Target role</label>
+            <input
+              type="text"
+              id="target_role"
+              name="target_role"
+              class="form-control {% if profile_errors.get('target_role') %}is-invalid{% endif %}"
+              value="{{ request.form.get('target_role', current_user.target_role or '') }}"
+              placeholder="e.g. Data Engineer, Product Manager"
+              maxlength="120"
+            >
+            {% if profile_errors.get('target_role') %}
+              <div class="invalid-feedback">{{ profile_errors['target_role'] }}</div>
+            {% endif %}
+          </div>
+
+          <div class="mb-4">
+            <label for="headline" class="form-label">Career headline</label>
+            <input
+              type="text"
+              id="headline"
+              name="headline"
+              class="form-control {% if profile_errors.get('headline') %}is-invalid{% endif %}"
+              value="{{ request.form.get('headline', current_user.headline or '') }}"
+              placeholder="Short personal note about your focus"
+              maxlength="200"
+            >
+            {% if profile_errors.get('headline') %}
+              <div class="invalid-feedback">{{ profile_errors['headline'] }}</div>
+            {% endif %}
+          </div>
+
+          <button type="submit" class="btn btn-primary" data-loading-text="Saving...">Save changes</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Password Update Card -->
+    <section class="riq-card">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Change password</h2>
+      </div>
+      <div class="riq-card-body">
+        <form method="post" action="{{ url_for('auth.profile') }}" novalidate data-loading-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="change_password">
+
+          <div class="mb-3">
+            <label for="current_password" class="form-label">Current password</label>
+            <input
+              type="password"
+              id="current_password"
+              name="current_password"
+              class="form-control {% if password_errors.get('current_password') %}is-invalid{% endif %}"
+              autocomplete="current-password"
+              required
+            >
+            {% if password_errors.get('current_password') %}
+              <div class="invalid-feedback">{{ password_errors['current_password'] }}</div>
+            {% endif %}
+          </div>
+
+          <div class="mb-3">
+            <label for="new_password" class="form-label">New password</label>
+            <input
+              type="password"
+              id="new_password"
+              name="new_password"
+              class="form-control {% if password_errors.get('new_password') %}is-invalid{% endif %}"
+              autocomplete="new-password"
+              required
+              minlength="8"
+            >
+            <div class="form-text">Minimum 8 characters with uppercase, lowercase, and a number.</div>
+            {% if password_errors.get('new_password') %}
+              <div class="invalid-feedback d-block">{{ password_errors['new_password'] }}</div>
+            {% endif %}
+          </div>
+
+          <div class="mb-4">
+            <label for="confirm_new_password" class="form-label">Confirm new password</label>
+            <input
+              type="password"
+              id="confirm_new_password"
+              name="confirm_new_password"
+              class="form-control {% if password_errors.get('confirm_new_password') %}is-invalid{% endif %}"
+              autocomplete="new-password"
+              required
+              minlength="8"
+            >
+            {% if password_errors.get('confirm_new_password') %}
+              <div class="invalid-feedback">{{ password_errors['confirm_new_password'] }}</div>
+            {% endif %}
+          </div>
+
+          <button type="submit" class="btn btn-outline-secondary" data-loading-text="Updating...">Update password</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-lg-5 d-flex flex-column gap-4">
+    <!-- Data Retention Summary -->
+    <section class="riq-card">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Stored data &amp; privacy</h2>
+      </div>
+      <div class="riq-card-body">
+        <div class="d-flex justify-content-between py-2 border-bottom" style="font-size: 14px;">
+          <span style="color: var(--ink-secondary);">Stored resume files</span>
+          <span class="mono fw-semibold">{{ resume_count }}</span>
+        </div>
+        <div class="d-flex justify-content-between py-2 border-bottom" style="font-size: 14px;">
+          <span style="color: var(--ink-secondary);">Saved job match analyses</span>
+          <span class="mono fw-semibold">{{ analysis_count }}</span>
+        </div>
+        <div class="d-flex justify-content-between py-2 mb-3" style="font-size: 14px;">
+          <span style="color: var(--ink-secondary);">Last sign-in</span>
+          <span class="mono" style="font-size: 13px; color: var(--ink-muted);">{{ current_user.last_login_at|fmt_datetime }}</span>
+        </div>
+        <p style="font-size: 13.5px; color: var(--ink-secondary);" class="mb-3">
+          Resume files are stored privately outside public directories. Deleting any resume immediately removes the file from disk and cascades its analyses.
+        </p>
+        <div class="d-flex gap-2 flex-wrap">
+          <a href="{{ url_for('resume.upload_and_list') }}" class="btn btn-outline-secondary btn-sm">Manage resumes</a>
+          <a href="{{ url_for('taxonomy.index') }}" class="btn btn-outline-secondary btn-sm">Skill taxonomy</a>
+          <a href="{{ url_for('main.privacy') }}" class="btn btn-outline-secondary btn-sm">Privacy notice</a>
+        </div>
+        {% if not current_user.email_verified %}
+          <form method="post" action="{{ url_for('auth.resend_verification') }}" class="mt-3 pt-3 border-top">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-soft-indigo btn-sm w-100">Send email verification link</button>
+          </form>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- Danger Zone: Permanent Account Deletion -->
+    <section class="riq-card" style="border-color: var(--danger-border);">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0" style="color: var(--danger);">Delete account permanently</h2>
+      </div>
+      <div class="riq-card-body">
+        <p style="font-size: 13.5px; color: var(--ink-secondary);">
+          This action permanently deletes your ResumeIQ account, all {{ resume_count }} uploaded resume file(s) from disk, and all {{ analysis_count }} saved analysis report(s). This cannot be undone.
+        </p>
+        <form method="post" action="{{ url_for('auth.delete_account') }}" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="mb-3">
+            <label for="delete_password" class="form-label">Verify password</label>
+            <input type="password" id="delete_password" name="delete_password" class="form-control" autocomplete="current-password" required>
+          </div>
+
+          <div class="mb-3">
+            <label for="delete_confirmation" class="form-label">Type <span class="mono">DELETE</span> to confirm</label>
+            <input type="text" id="delete_confirmation" name="delete_confirmation" class="form-control" placeholder="DELETE" required>
+          </div>
+
+          <button type="submit" class="btn btn-soft-danger w-100">Delete account and all data</button>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

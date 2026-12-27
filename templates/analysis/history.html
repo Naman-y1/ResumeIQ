@@ -1,0 +1,157 @@
+{% extends "app_base.html" %}
+{% block title %}Analysis history — {{ app_name }}{% endblock %}
+{% block page_title %}Analysis history{% endblock %}
+{% block page_subtitle %}
+  <div style="font-size: 13px; color: var(--ink-muted);">{{ pagination.total }} saved report(s) in your workspace</div>
+{% endblock %}
+
+{% block content %}
+<section class="riq-card">
+  <div class="riq-card-body pb-3 border-bottom">
+    <form method="get" action="{{ url_for('analysis.history') }}" class="row g-2 align-items-center">
+      <div class="col-md-6">
+        <label for="historySearch" class="visually-hidden">Search analyses</label>
+        <input
+          type="search"
+          id="historySearch"
+          name="q"
+          class="form-control form-control-sm"
+          value="{{ search_query }}"
+          placeholder="Search by job title, company, or resume filename"
+        >
+      </div>
+      <div class="col-md-3">
+        <label for="bandFilter" class="visually-hidden">Filter by alignment band</label>
+        <select id="bandFilter" name="band" class="form-select form-select-sm">
+          <option value="">All score bands</option>
+          <option value="strong" {% if selected_band == 'strong' %}selected{% endif %}>Strong (75%+)</option>
+          <option value="moderate" {% if selected_band == 'moderate' %}selected{% endif %}>Moderate (50–74%)</option>
+          <option value="developing" {% if selected_band == 'developing' %}selected{% endif %}>Needs alignment (&lt;50%)</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Filter</button>
+        {% if search_query or selected_band %}
+          <a href="{{ url_for('analysis.history') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+
+  {% if analyses %}
+    <div class="table-responsive">
+      <table class="table riq-table">
+        <thead>
+          <tr>
+            <th>Role &amp; company</th>
+            <th>Resume</th>
+            <th>Overall</th>
+            <th>Skills</th>
+            <th>Keywords</th>
+            <th>Date</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in analyses %}
+            <tr>
+              <td>
+                <a href="{{ url_for('analysis.detail', analysis_id=item.id) }}" class="fw-medium" style="color: var(--ink-primary);">
+                  {{ item.display_title }}
+                </a>
+              </td>
+              <td>
+                {% if item.resume %}
+                  <a href="{{ url_for('resume.detail', resume_id=item.resume.id) }}" style="font-size: 13px; color: var(--ink-secondary);">
+                    {{ item.resume.original_filename }}
+                  </a>
+                {% else %}
+                  <span style="color: var(--ink-muted);">—</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="riq-score-pill riq-score-{{ item.score_band }}">{{ "%.1f"|format(item.overall_score) }}%</span>
+              </td>
+              <td class="mono" style="font-size: 13px;">
+                {{ item.matched_skill_count }}/{{ item.jd_skill_count }}
+              </td>
+              <td class="mono" style="font-size: 13px; color: var(--ink-secondary);">
+                {{ "%.0f"|format(item.keyword_coverage_score) }}%
+              </td>
+              <td style="font-size: 13px; color: var(--ink-muted); white-space: nowrap;">
+                {{ item.created_at|fmt_date }}
+              </td>
+              <td class="text-end text-nowrap">
+                <a href="{{ url_for('analysis.detail', analysis_id=item.id) }}" class="btn btn-outline-secondary btn-sm">Report</a>
+                <a href="{{ url_for('analysis.download_pdf', analysis_id=item.id) }}" class="btn btn-outline-secondary btn-sm" title="Download PDF report" aria-label="Download PDF report">
+                  <i data-lucide="file-down" class="riq-icon"></i>
+                </a>
+                {% if item.resume %}
+                  <a href="{{ url_for('resume.download', resume_id=item.resume.id) }}" class="btn btn-outline-secondary btn-sm" title="Download resume file" aria-label="Download resume">
+                    <i data-lucide="download" class="riq-icon"></i>
+                  </a>
+                {% endif %}
+                <form
+                  method="post"
+                  action="{{ url_for('analysis.delete', analysis_id=item.id) }}"
+                  class="d-inline"
+                  data-confirm-title="Delete analysis"
+                  data-confirm-message="Permanently delete the analysis report for '{{ item.display_title }}'?"
+                  data-confirm-action="Delete"
+                >
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-outline-secondary btn-sm" title="Delete analysis" aria-label="Delete analysis">
+                    <i data-lucide="trash-2" class="riq-icon" style="color: var(--danger);"></i>
+                  </button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if pagination.pages > 1 %}
+      <div class="d-flex justify-content-between align-items-center px-4 py-3 border-top">
+        <div style="font-size: 13px; color: var(--ink-muted);">
+          Page <span class="mono">{{ pagination.page }}</span> of <span class="mono">{{ pagination.pages }}</span>
+        </div>
+        <nav aria-label="Analysis history pagination">
+          <ul class="pagination pagination-sm mb-0">
+            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+              <a class="page-link" href="{{ url_for('analysis.history', page=pagination.prev_num, q=search_query, band=selected_band) }}">Previous</a>
+            </li>
+            {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
+              {% if p %}
+                <li class="page-item {% if p == pagination.page %}active{% endif %}">
+                  <a class="page-link" href="{{ url_for('analysis.history', page=p, q=search_query, band=selected_band) }}">{{ p }}</a>
+                </li>
+              {% else %}
+                <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+              {% endif %}
+            {% endfor %}
+            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+              <a class="page-link" href="{{ url_for('analysis.history', page=pagination.next_num, q=search_query, band=selected_band) }}">Next</a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+    {% endif %}
+  {% else %}
+    <div class="riq-empty-state">
+      <div class="riq-empty-icon"><i data-lucide="history" class="riq-icon"></i></div>
+      <h2 class="h6 mb-1">
+        {% if search_query or selected_band %}No analyses match your current filter{% else %}No saved analyses yet{% endif %}
+      </h2>
+      <p class="mb-3" style="font-size: 14px; color: var(--ink-secondary);">
+        {% if search_query or selected_band %}
+          Try clearing your search filter or run a fresh comparison.
+        {% else %}
+          Compare a resume against a job description to save your first alignment report.
+        {% endif %}
+      </p>
+      <a href="{{ url_for('analysis.new_analysis') }}" class="btn btn-primary btn-sm">New analysis</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

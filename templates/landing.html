@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+{% block title %}ResumeIQ — Make your next career move count{% endblock %}
+
+{% block content %}
+<section class="riq-hero">
+  <div class="container">
+    <div class="row g-5 align-items-center">
+      <div class="col-lg-6">
+        <div class="d-inline-flex align-items-center gap-2 mb-3 px-3 py-1 rounded-2" style="background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-hover); font-size: 13px; font-weight: 500;">
+          <span>Transparent resume alignment workbench</span>
+        </div>
+        <h1 class="riq-hero-title mb-3">See exactly how your resume aligns with a role before you apply</h1>
+        <p class="riq-hero-lead mb-4">
+          Upload a PDF or DOCX resume, paste a target job description, and inspect matched skills, missing terminology, section feedback, and truthful evidence-based recommendations.
+        </p>
+        <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+          {% if current_user.is_authenticated %}
+            <a class="btn btn-primary btn-lg" href="{{ url_for('analysis.new_analysis') }}">
+              <span>Run an analysis</span>
+              <i data-lucide="arrow-right" class="riq-icon"></i>
+            </a>
+            <a class="btn btn-outline-secondary btn-lg" href="{{ url_for('dashboard.index') }}">Go to dashboard</a>
+          {% else %}
+            <a class="btn btn-primary btn-lg" href="{{ url_for('auth.register') }}">
+              <span>Analyze your resume</span>
+              <i data-lucide="arrow-right" class="riq-icon"></i>
+            </a>
+            <a class="btn btn-outline-secondary btn-lg" href="#methodology">Inspect scoring formula</a>
+          {% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-4" style="font-size: 13px; color: var(--ink-muted);">
+          <span class="d-inline-flex align-items-center gap-2">
+            <i data-lucide="check-circle-2" class="riq-icon" style="color: var(--success);"></i>
+            PDF &amp; DOCX up to {{ max_upload_mb|int }} MB
+          </span>
+          <span class="d-inline-flex align-items-center gap-2">
+            <i data-lucide="lock" class="riq-icon" style="color: var(--accent);"></i>
+            Private file storage with one-click delete
+          </span>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <!-- Real-structure interactive preview of a ResumeIQ Match Scorecard -->
+        <div class="riq-preview-frame" aria-label="Sample ResumeIQ report preview">
+          <div class="riq-preview-topbar">
+            <span class="fw-medium" style="color: var(--ink-primary);">Sample report · Senior Python Engineer</span>
+            <span class="mono" style="color: var(--ink-muted);">Formula 50/20/20/10</span>
+          </div>
+          <div class="p-4">
+            <div class="d-flex align-items-center gap-4 pb-4 border-bottom">
+              <div class="riq-preview-score-ring" aria-hidden="true">
+                <div class="riq-preview-score-inner">
+                  <span class="mono fw-semibold" style="font-size: 20px; color: var(--ink-primary);">82%</span>
+                  <span style="font-size: 11px; color: var(--ink-muted);">Match</span>
+                </div>
+              </div>
+              <div class="flex-grow-1">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span style="font-size: 13px; color: var(--ink-secondary);">Skill alignment (50%)</span>
+                  <span class="mono" style="font-size: 13px; font-weight: 500;">85.0%</span>
+                </div>
+                <div class="progress mb-2" style="height: 6px; background: var(--bg-subtle);">
+                  <div class="progress-bar" style="width: 85%; background: var(--accent);"></div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span style="font-size: 13px; color: var(--ink-secondary);">Keyword coverage (20%)</span>
+                  <span class="mono" style="font-size: 13px; font-weight: 500;">78.0%</span>
+                </div>
+                <div class="progress mb-2" style="height: 6px; background: var(--bg-subtle);">
+                  <div class="progress-bar" style="width: 78%; background: #6366f1;"></div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span style="font-size: 13px; color: var(--ink-secondary);">TF-IDF relevance (20%)</span>
+                  <span class="mono" style="font-size: 13px; font-weight: 500;">74.5%</span>
+                </div>
+                <div class="progress" style="height: 6px; background: var(--bg-subtle);">
+                  <div class="progress-bar" style="width: 74.5%; background: #64748b;"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="py-3 border-bottom">
+              <div class="fw-medium mb-2" style="font-size: 13px; color: var(--ink-secondary);">Detected skills comparison</div>
+              <div class="d-flex flex-wrap gap-2">
+                <span class="riq-tag riq-tag-matched">Python</span>
+                <span class="riq-tag riq-tag-matched">Flask</span>
+                <span class="riq-tag riq-tag-matched">MySQL</span>
+                <span class="riq-tag riq-tag-matched">Docker</span>
+                <span class="riq-tag riq-tag-matched">Pytest</span>
+                <span class="riq-tag riq-tag-missing">Kubernetes</span>
+                <span class="riq-tag riq-tag-missing">Terraform</span>
+              </div>
+            </div>
+
+            <div class="pt-3">
+              <div class="fw-medium mb-2" style="font-size: 13px; color: var(--ink-secondary);">Evidence-based coaching preview</div>
+              <div class="p-3 rounded-3" style="background: var(--bg-canvas); border: 1px solid var(--border-subtle); font-size: 13px;">
+                <div class="fw-medium mb-1" style="color: var(--ink-primary);">Quantify reliability outcomes under Experience</div>
+                <div style="color: var(--ink-secondary);">
+                  Only add skills you genuinely practice. Highlight existing metrics such as latency reductions, test coverage, or traffic served.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how-it-works" class="py-5">
+  <div class="container py-3">
+    <div class="mb-4" style="max-width: 600px;">
+      <h2 class="h3 mb-2">How ResumeIQ works</h2>
+      <p class="mb-0" style="color: var(--ink-secondary);">
+        Four straightforward steps from raw document upload to an exportable alignment report.
+      </p>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-md-6 col-lg-3">
+        <div class="riq-card p-4 h-100">
+          <div class="riq-step-number mb-3">01</div>
+          <h3 class="h6 mb-2">Upload resume</h3>
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            Upload a PDF or DOCX up to {{ max_upload_mb|int }} MB. Files are validated by signature and stored privately with randomized names.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="riq-card p-4 h-100">
+          <div class="riq-step-number mb-3">02</div>
+          <h3 class="h6 mb-2">Extract factual structure</h3>
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            PyMuPDF and python-docx extract selectable text, sections, contact info, and skills across {{ taxonomy_count }} taxonomy terms without inventing data.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="riq-card p-4 h-100">
+          <div class="riq-step-number mb-3">03</div>
+          <h3 class="h6 mb-2">Compare against a role</h3>
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            Paste the job description to see matched skills, missing terms, keyword coverage, and TF-IDF contextual relevance.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="riq-card p-4 h-100">
+          <div class="riq-step-number mb-3">04</div>
+          <h3 class="h6 mb-2">Refine and export PDF</h3>
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            Review prioritized, honest suggestions for missing evidence and formatting, then download a structured PDF report.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features" class="py-5 bg-white border-top border-bottom">
+  <div class="container py-3">
+    <div class="mb-4" style="max-width: 620px;">
+      <h2 class="h3 mb-2">Built for careful job seekers</h2>
+      <p class="mb-0" style="color: var(--ink-secondary);">
+        Every metric ties directly back to text found in your resume and the job description.
+      </p>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-md-6 col-lg-4">
+        <div class="p-4 rounded-3 border h-100" style="border-color: var(--border-subtle) !important;">
+          <i data-lucide="layers" class="riq-icon mb-3" style="color: var(--accent);"></i>
+          <h3 class="h6 mb-2">Alias-aware skill taxonomy</h3>
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            Matches skills case-insensitively with alias normalization across {{ taxonomy_categories|length }} domains, recognizing terms like <span class="mono">k8s</span>, <span class="mono">postgres</span>, and <span class="mono">sklearn</span>.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="p-4 rounded-3 border h-100" style="border-color: var(--border-subtle) !important;">
+          <i data-lucide="scan-text" class="riq-icon mb-3" style="color: var(--accent);"></i>
+          <h3 class="h6 mb-2">Scanned PDF detection</h3>
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            Automatically flags blank documents or image-only PDFs where text cannot be selected, with a clean OCR extension hook ready when enabled.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="p-4 rounded-3 border h-100" style="border-color: var(--border-subtle) !important;">
+          <i data-lucide="compass" class="riq-icon mb-3" style="color: var(--accent);"></i>
+          <h3 class="h6 mb-2">Ethical improvement coaching</h3>
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            Surfaces concrete gaps in keywords, sections, and quantified impact—and never recommends fabricating skills or experience.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="p-4 rounded-3 border h-100" style="border-color: var(--border-subtle) !important;">
+          <i data-lucide="file-down" class="riq-icon mb-3" style="color: var(--accent);"></i>
+          <h3 class="h6 mb-2">Downloadable PDF reports</h3>
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            Export any saved comparison as a structured PDF summary containing your score breakdown, matched/missing skills, and action checklist.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="p-4 rounded-3 border h-100" style="border-color: var(--border-subtle) !important;">
+          <i data-lucide="trending-up" class="riq-icon mb-3" style="color: var(--accent);"></i>
+          <h3 class="h6 mb-2">Version &amp; history tracking</h3>
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            Track score progression across resume revisions and target roles with searchable, paginated analysis history.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="p-4 rounded-3 border h-100" style="border-color: var(--border-subtle) !important;">
+          <i data-lucide="shield" class="riq-icon mb-3" style="color: var(--accent);"></i>
+          <h3 class="h6 mb-2">Strict ownership &amp; privacy</h3>
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            Uploads are never served from public folders. Every report, download, and deletion enforces authenticated ownership checks.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="methodology" class="py-5">
+  <div class="container py-3">
+    <div class="row g-4 align-items-center">
+      <div class="col-lg-7">
+        <h2 class="h3 mb-2">Transparent scoring, never a black box</h2>
+        <p style="color: var(--ink-secondary);">
+          ResumeIQ explains exactly how your alignment estimate is calculated so you can decide which edits genuinely strengthen your application.
+        </p>
+        <div class="riq-notice mt-3">
+          <strong>Honest boundary:</strong> ResumeIQ scores measure textual and skill overlap against the job description you provide. They are not official Applicant Tracking System (ATS) scores and do not predict hiring decisions.
+        </div>
+      </div>
+      <div class="col-lg-5">
+        <div class="riq-card p-4">
+          <div class="fw-medium mb-3" style="font-size: 14px;">Standard weighted formula</div>
+          <div class="d-flex flex-column gap-3" style="font-size: 14px;">
+            <div class="d-flex justify-content-between align-items-center">
+              <span>Skill alignment (required weighted higher)</span>
+              <span class="mono fw-semibold" style="color: var(--accent);">50%</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+              <span>High-signal keyword coverage</span>
+              <span class="mono fw-semibold">20%</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+              <span>TF-IDF contextual relevance</span>
+              <span class="mono fw-semibold">20%</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+              <span>Resume structure &amp; quantified evidence</span>
+              <span class="mono fw-semibold">10%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white border-top">
+  <div class="container py-2 text-center">
+    <h2 class="h3 mb-2">Make your next career move count</h2>
+    <p class="mb-4 mx-auto" style="color: var(--ink-secondary); max-width: 520px;">
+      Create a free account to upload your resume, compare roles side by side, and export detailed reports.
+    </p>
+    <div class="d-flex justify-content-center gap-3 flex-wrap">
+      {% if current_user.is_authenticated %}
+        <a class="btn btn-primary btn-lg" href="{{ url_for('analysis.new_analysis') }}">Start a new analysis</a>
+      {% else %}
+        <a class="btn btn-primary btn-lg" href="{{ url_for('auth.register') }}">Create free account</a>
+        <a class="btn btn-outline-secondary btn-lg" href="{{ url_for('auth.login') }}">Sign in</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

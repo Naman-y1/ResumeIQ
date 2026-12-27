@@ -1,0 +1,203 @@
+{% extends "app_base.html" %}
+{% block title %}Skill taxonomy — {{ app_name }}{% endblock %}
+{% block page_title %}Skill taxonomy{% endblock %}
+{% block page_subtitle %}
+  <div style="font-size: 13px; color: var(--ink-muted);">Extend ResumeIQ with prebuilt industry packs or custom role-specific skills and aliases</div>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-sm-4">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Built-in skills</div>
+      <div class="riq-stat-value">{{ builtin_count }}</div>
+      <div class="riq-stat-meta">Across {{ builtin_categories|length }} core categories</div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Your custom &amp; pack skills</div>
+      <div class="riq-stat-value" style="color: var(--accent);">{{ user_skills|length }}</div>
+      <div class="riq-stat-meta">{{ active_packs|length }} industry pack(s) active</div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="riq-stat-card">
+      <div class="riq-stat-label">Total active taxonomy</div>
+      <div class="riq-stat-value">{{ merged_count }}</div>
+      <div class="riq-stat-meta">Applied automatically to analyses</div>
+    </div>
+  </div>
+</div>
+
+<!-- Industry Taxonomy Packs -->
+<section class="riq-card mb-4">
+  <div class="riq-card-header pb-3 border-bottom">
+    <div>
+      <h2 class="h6 mb-0">Prebuilt industry taxonomy packs</h2>
+      <div style="font-size: 12.5px; color: var(--ink-muted);">Activate specialized domain vocabularies in one click</div>
+    </div>
+  </div>
+  <div class="riq-card-body">
+    <div class="row g-3">
+      {% for key, pack in packs.items() %}
+        {% set is_active = key in active_packs %}
+        <div class="col-md-6">
+          <div class="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between" style="border-color: {% if is_active %}var(--accent-border){% else %}var(--border-subtle){% endif %} !important; background: {% if is_active %}var(--accent-soft){% else %}var(--bg-canvas){% endif %};">
+            <div>
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <h3 class="h6 mb-0">{{ pack.name }}</h3>
+                <span class="mono" style="font-size: 12px; color: var(--ink-muted);">{{ pack.skills|length }} skills</span>
+              </div>
+              <p class="mb-2" style="font-size: 13px; color: var(--ink-secondary);">{{ pack.description }}</p>
+              <div class="d-flex flex-wrap gap-1 mb-3">
+                {% for s in pack.skills %}
+                  <span class="riq-tag riq-tag-muted" style="font-size: 11.5px; padding: 2px 7px;">{{ s.name }}</span>
+                {% endfor %}
+              </div>
+            </div>
+            <div>
+              {% if is_active %}
+                <form method="post" action="{{ url_for('taxonomy.deactivate_pack', pack_key=key) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-outline-secondary btn-sm">Remove pack</button>
+                </form>
+              {% else %}
+                <form method="post" action="{{ url_for('taxonomy.activate_pack', pack_key=key) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-primary btn-sm">Activate pack</button>
+                </form>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- Custom Skill Form + List -->
+<div class="row g-4">
+  <div class="col-lg-5">
+    <section class="riq-card">
+      <div class="riq-card-header">
+        <h2 class="h6 mb-0">Add a custom skill</h2>
+      </div>
+      <div class="riq-card-body">
+        <form method="post" action="{{ url_for('taxonomy.add_skill') }}" novalidate data-loading-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="mb-3">
+            <label for="skill_name" class="form-label">Canonical skill name</label>
+            <input
+              type="text"
+              id="skill_name"
+              name="skill_name"
+              class="form-control {% if errors.get('skill_name') %}is-invalid{% endif %}"
+              value="{{ form_data.skill_name }}"
+              placeholder="e.g. Temporal.io, BioPython, SAP FICO"
+              required
+              maxlength="100"
+            >
+            {% if errors.get('skill_name') %}
+              <div class="invalid-feedback">{{ errors['skill_name'] }}</div>
+            {% endif %}
+          </div>
+
+          <div class="mb-3">
+            <label for="category" class="form-label">Category</label>
+            <input
+              type="text"
+              id="category"
+              name="category"
+              list="taxonomyCategoryOptions"
+              class="form-control {% if errors.get('category') %}is-invalid{% endif %}"
+              value="{{ form_data.category }}"
+              placeholder="e.g. Tools & DevOps, Domain Skills"
+              required
+              maxlength="64"
+            >
+            <datalist id="taxonomyCategoryOptions">
+              {% for cat in builtin_categories %}
+                <option value="{{ cat }}"></option>
+              {% endfor %}
+              <option value="Domain Specific"></option>
+            </datalist>
+            {% if errors.get('category') %}
+              <div class="invalid-feedback">{{ errors['category'] }}</div>
+            {% endif %}
+          </div>
+
+          <div class="mb-4">
+            <label for="aliases" class="form-label">Aliases <span style="color: var(--ink-muted); font-weight: 400;">(comma-separated, optional)</span></label>
+            <input
+              type="text"
+              id="aliases"
+              name="aliases"
+              class="form-control {% if errors.get('aliases') %}is-invalid{% endif %}"
+              value="{{ form_data.aliases }}"
+              placeholder="e.g. temporal, temporal workflow"
+            >
+            <div class="form-text">Case-insensitive abbreviations or alternate spellings matched to this skill.</div>
+            {% if errors.get('aliases') %}
+              <div class="invalid-feedback">{{ errors['aliases'] }}</div>
+            {% endif %}
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100" data-loading-text="Adding skill...">Add custom skill</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-lg-7">
+    <section class="riq-card">
+      <div class="riq-card-header pb-3 border-bottom">
+        <h2 class="h6 mb-0">Your active custom skills ({{ user_skills|length }})</h2>
+      </div>
+      {% if user_skills %}
+        <div class="table-responsive">
+          <table class="table riq-table">
+            <thead>
+              <tr>
+                <th>Skill</th>
+                <th>Category</th>
+                <th>Aliases</th>
+                <th class="text-end">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in user_skills %}
+                <tr>
+                  <td class="fw-medium">
+                    {{ s.skill_name }}
+                    {% if s.pack_name %}
+                      <span class="riq-importance-dot ms-1">{{ s.pack_name }}</span>
+                    {% endif %}
+                  </td>
+                  <td style="font-size: 13px; color: var(--ink-secondary);">{{ s.category }}</td>
+                  <td class="mono" style="font-size: 12px; color: var(--ink-muted);">{{ (s.aliases_json or [])|join(', ') }}</td>
+                  <td class="text-end">
+                    <form method="post" action="{{ url_for('taxonomy.delete_skill', skill_id=s.id) }}" class="d-inline">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn btn-outline-secondary btn-sm" aria-label="Remove {{ s.skill_name }}">
+                        <i data-lucide="trash-2" class="riq-icon" style="color: var(--danger);"></i>
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="riq-empty-state">
+          <p class="mb-0" style="font-size: 14px; color: var(--ink-secondary);">
+            No custom skills added yet. Activate an industry pack above or add your own niche tools and certifications.
+          </p>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
