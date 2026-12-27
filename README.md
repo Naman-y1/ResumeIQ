@@ -276,6 +276,3 @@ pytest -v --cov=app --cov-report=term-missing
 
 ---
 
-## License
-
-MIT License — see [LICENSE](LICENSE).
