@@ -3,6 +3,8 @@ services:
     image: mysql:8.0
     restart: unless-stopped
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    security_opt:
+      - no-new-privileges:true
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-resumeiq}
@@ -13,8 +15,11 @@ services:
       - "127.0.0.1:3306:3306"
     volumes:
       - resumeiq_mysql_data:/var/lib/mysql
+    networks:
+      - resumeiq_net
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      # Pass password via MYSQL_PWD env var rather than CLI args
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u\"$$MYSQL_USER\" --silent"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -22,6 +27,11 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru --save ""
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - resumeiq_net
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -31,19 +41,26 @@ services:
   web:
     build: .
     restart: unless-stopped
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
     ports:
-      - "${APP_PORT:-5000}:5000"
+      - "${APP_BIND_HOST:-127.0.0.1}:${APP_PORT:-5000}:5000"
     environment:
       FLASK_APP: run.py
       FLASK_ENV: ${FLASK_ENV:-production}
       SECRET_KEY: ${SECRET_KEY:?Set a random 32+ char SECRET_KEY in .env}
       APP_BASE_URL: ${APP_BASE_URL:-}
       TRUST_PROXY_COUNT: ${TRUST_PROXY_COUNT:-0}
+      MAX_CONTENT_LENGTH: ${MAX_CONTENT_LENGTH:-5242880}
+      MAX_CUSTOM_SKILLS_PER_USER: ${MAX_CUSTOM_SKILLS_PER_USER:-100}
       MYSQL_HOST: db
       MYSQL_PORT: "3306"
       MYSQL_USER: ${MYSQL_USER:-resumeiq_user}
@@ -57,9 +74,15 @@ services:
       OCR_PROVIDER: ${OCR_PROVIDER:-none}
       MAIL_SERVER: ${MAIL_SERVER:-}
       MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_USE_TLS: ${MAIL_USE_TLS:-false}
+      MAIL_USE_SSL: ${MAIL_USE_SSL:-false}
       MAIL_DEFAULT_SENDER: ${MAIL_DEFAULT_SENDER:-no-reply@resumeiq.app}
     volumes:
       - resumeiq_uploads:/app/uploads
+    networks:
+      - resumeiq_net
 
   # Optional local SMTP inbox viewer for testing verification & password reset emails:
   # Run with: docker compose --profile mail up -d
@@ -67,9 +90,17 @@ services:
   mailpit:
     image: axllent/mailpit:latest
     profiles: ["mail"]
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
+    networks:
+      - resumeiq_net
+
+networks:
+  resumeiq_net:
+    driver: bridge
 
 volumes:
   resumeiq_mysql_data:
