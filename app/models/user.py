@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from datetime import datetime, timezone
 
 from flask_login import UserMixin
@@ -58,6 +60,14 @@ class User(UserMixin, db.Model):
     @property
     def is_active(self) -> bool:
         return bool(self.is_active_account)
+
+    def session_fingerprint(self) -> str:
+        """Stable per-password-hash token so password changes invalidate all prior sessions."""
+        return hashlib.sha256((self.password_hash or "").encode("utf-8")).hexdigest()[:16]
+
+    def get_id(self) -> str:
+        """Bind Flask-Login session & remember cookies to the current password hash fingerprint."""
+        return f"{self.id}:{self.session_fingerprint()}"
 
     def set_password(self, raw_password: str) -> None:
         """Hash and store a password securely (never plain text)."""
@@ -123,9 +133,17 @@ class UserCustomSkill(db.Model):
 
 @login_manager.user_loader
 def load_user(user_id: str) -> User | None:
-    """Reload authenticated user from session ID."""
+    """Reload authenticated user and verify session fingerprint matches current password hash."""
+    if not user_id or ":" not in str(user_id):
+        return None
+    raw_id, _, token_fp = str(user_id).partition(":")
     try:
-        uid = int(user_id)
+        uid = int(raw_id)
     except (TypeError, ValueError):
         return None
-    return db.session.get(User, uid)
+    user = db.session.get(User, uid)
+    if user is None or not user.is_active:
+        return None
+    if not hmac.compare_digest(token_fp, user.session_fingerprint()):
+        return None
+    return user

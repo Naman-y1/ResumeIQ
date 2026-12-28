@@ -14,6 +14,7 @@ from flask_wtf.csrf import CSRFError
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from werkzeug.datastructures import FileStorage
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.config import CONFIG_MAP, DevelopmentConfig
 from app.extensions import csrf, db, limiter, login_manager, migrate
@@ -131,8 +132,8 @@ def _register_cli(app: Flask) -> None:
     @app.cli.command("seed-demo")
     def seed_demo_command():
         """Development-only command to seed a synthetic sample account and analyses."""
-        if not app.debug and os.getenv("FLASK_ENV", "").lower() == "production":
-            raise click.ClickException("seed-demo cannot be executed in production mode.")
+        if not app.debug:
+            raise click.ClickException("seed-demo can only be executed in debug development mode.")
 
         from app.models.user import User
         from app.services.workspace_service import create_job_analysis, ingest_uploaded_resume
@@ -254,11 +255,23 @@ def create_app(
         app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {}
 
     if env_name == "production" and not app.config.get("TESTING"):
-        secret = app.config.get("SECRET_KEY", "")
-        if not secret or "dev-only" in secret or len(secret) < 24:
+        secret = str(app.config.get("SECRET_KEY", "") or "")
+        lowered_secret = secret.lower()
+        weak_markers = ("dev-only", "replace-with", "change_me", "changeme", "secret-key", "example")
+        if not secret or len(secret) < 32 or any(marker in lowered_secret for marker in weak_markers):
             raise RuntimeError(
-                "SECRET_KEY must be configured with a strong random value (24+ chars) in production."
+                "SECRET_KEY must be configured with a strong random value (32+ chars, non-placeholder) in production."
             )
+
+    proxy_hops = int(app.config.get("TRUST_PROXY_COUNT", 0) or 0)
+    if proxy_hops > 0:
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app,
+            x_for=proxy_hops,
+            x_proto=proxy_hops,
+            x_host=proxy_hops,
+            x_prefix=proxy_hops,
+        )
 
     Path(app.config["UPLOAD_FOLDER"]).mkdir(parents=True, exist_ok=True)
 

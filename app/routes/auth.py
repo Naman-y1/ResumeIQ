@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+import hmac
+
+from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
 from app.extensions import db, limiter
@@ -11,13 +13,15 @@ from app.models.resume import Resume
 from app.models.user import User, utcnow
 from app.services.email_service import (
     SALT_EMAIL_VERIFY,
-    SALT_PASSWORD_RESET,
+    generate_password_reset_token,
     generate_signed_token,
+    password_hash_fingerprint,
     send_transactional_email,
+    verify_password_reset_token,
     verify_signed_token,
 )
 from app.services.workspace_service import delete_user_account_and_files
-from app.utils.security import is_safe_redirect_url
+from app.utils.security import build_external_url, is_safe_redirect_url, rotate_session_state
 from app.utils.validators import (
     validate_email_input,
     validate_full_name,
@@ -30,7 +34,7 @@ auth_bp = Blueprint("auth", __name__)
 
 def _dispatch_verification_email(user: User):
     token = generate_signed_token(user.email, SALT_EMAIL_VERIFY)
-    verify_url = url_for("auth.verify_email", token=token, _external=True)
+    verify_url = build_external_url("auth.verify_email", token=token)
     body = (
         f"Hi {user.full_name},\n\n"
         f"Please verify your ResumeIQ email address by opening the link below:\n{verify_url}\n\n"
@@ -102,6 +106,7 @@ def register():
             db.session.commit()
 
             _dispatch_verification_email(user)
+            rotate_session_state()
             login_user(user, remember=False)
             flash("Account created. Upload your first resume to start analyzing job matches.", "success")
             return redirect(url_for("dashboard.index"))
@@ -133,6 +138,7 @@ def login():
             else:
                 user.last_login_at = utcnow()
                 db.session.commit()
+                rotate_session_state()
                 login_user(user, remember=remember)
 
                 next_url = request.args.get("next") or request.form.get("next")
@@ -166,12 +172,12 @@ def forgot_password():
             submitted = True
             user = User.query.filter_by(email=email).first()
             if user is not None and user.is_active:
-                token = generate_signed_token(user.email, SALT_PASSWORD_RESET)
-                reset_url = url_for("auth.reset_password", token=token, _external=True)
+                token = generate_password_reset_token(user.email, user.password_hash)
+                reset_url = build_external_url("auth.reset_password", token=token)
                 body = (
                     f"Hi {user.full_name},\n\n"
                     f"Reset your ResumeIQ password using the secure link below:\n{reset_url}\n\n"
-                    "This link expires in 30 minutes. If you did not request a reset, ignore this email.\n"
+                    "This link expires in 30 minutes and can only be used once. If you did not request a reset, ignore this email.\n"
                 )
                 dispatch = send_transactional_email(
                     to_email=user.email,
@@ -193,14 +199,18 @@ def forgot_password():
 @auth_bp.route("/reset-password/<token>", methods=["GET", "POST"])
 @limiter.limit("10 per minute", methods=["POST"])
 def reset_password(token: str):
-    email, token_err = verify_signed_token(token, SALT_PASSWORD_RESET)
-    if token_err or not email:
+    email, token_fp, token_err = verify_password_reset_token(token)
+    if token_err or not email or not token_fp:
         flash(token_err or "Invalid password reset link.", "danger")
         return redirect(url_for("auth.forgot_password"))
 
     user = User.query.filter_by(email=email).first()
-    if user is None:
+    if user is None or not user.is_active:
         flash("Account associated with this reset link was not found.", "danger")
+        return redirect(url_for("auth.forgot_password"))
+
+    if not hmac.compare_digest(token_fp, password_hash_fingerprint(user.password_hash)):
+        flash("This password reset link has already been used or superseded. Please request a new one.", "danger")
         return redirect(url_for("auth.forgot_password"))
 
     errors: dict[str, str] = {}
@@ -270,6 +280,7 @@ def logout():
 
 @auth_bp.route("/profile", methods=["GET", "POST"])
 @login_required
+@limiter.limit("10 per minute", methods=["POST"])
 def profile():
     profile_errors: dict[str, str] = {}
     password_errors: dict[str, str] = {}
@@ -316,7 +327,12 @@ def profile():
             if not password_errors:
                 current_user.set_password(new_pw)
                 db.session.commit()
-                flash("Your password has been updated.", "success")
+                # Rotate active session with the new password fingerprint; all other sessions are invalidated
+                user_ref = db.session.get(User, current_user.id)
+                rotate_session_state()
+                if user_ref is not None:
+                    login_user(user_ref, remember=False)
+                flash("Your password has been updated and other active sessions were signed out.", "success")
                 return redirect(url_for("auth.profile"))
 
     resume_count = Resume.query.filter_by(user_id=current_user.id).count()
@@ -334,6 +350,7 @@ def profile():
 
 @auth_bp.post("/profile/delete")
 @login_required
+@limiter.limit("5 per 15 minutes")
 def delete_account():
     password = request.form.get("delete_password", "")
     confirmation = (request.form.get("delete_confirmation", "") or "").strip().upper()

@@ -86,6 +86,11 @@ class BaseConfig:
     OCR_PROVIDER = os.getenv("OCR_PROVIDER", "none").strip().lower()
     SKILL_TAXONOMY_PATH = os.getenv("SKILL_TAXONOMY_PATH", "").strip()
     ANALYSES_PER_PAGE = 10
+    MAX_CUSTOM_SKILLS_PER_USER = int(os.getenv("MAX_CUSTOM_SKILLS_PER_USER", "100"))
+
+    # Canonical external base URL & reverse proxy trust settings
+    APP_BASE_URL = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
+    TRUST_PROXY_COUNT = max(0, int(os.getenv("TRUST_PROXY_COUNT", "0")))
 
     # Email / SMTP settings for email verification and password reset (optional in local dev)
     MAIL_SERVER = os.getenv("MAIL_SERVER", "").strip()

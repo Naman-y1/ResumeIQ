@@ -14,7 +14,11 @@ from app.models.analysis import Analysis
 from app.models.resume import Resume
 from app.models.user import User, UserCustomSkill
 from app.services.bullet_coach import coach_resume_bullets
-from app.services.email_service import SALT_EMAIL_VERIFY, SALT_PASSWORD_RESET, generate_signed_token
+from app.services.email_service import (
+    SALT_EMAIL_VERIFY,
+    generate_password_reset_token,
+    generate_signed_token,
+)
 from app.services.parser import parse_resume_file
 from app.services.semantic_matcher import compute_semantic_match
 from tests.conftest import (
@@ -329,7 +333,7 @@ def test_email_verification_and_password_reset_token_flows(app, client):
         user = User.query.filter_by(email="tokens@example.test").first()
         assert user.email_verified is False
         verify_token = generate_signed_token(user.email, SALT_EMAIL_VERIFY)
-        reset_token = generate_signed_token(user.email, SALT_PASSWORD_RESET)
+        reset_token = generate_password_reset_token(user.email, user.password_hash)
 
     # Verify email with signed token
     v_res = client.get(f"/verify-email/{verify_token}", follow_redirects=True)

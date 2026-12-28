@@ -4,12 +4,13 @@ services:
     restart: unless-stopped
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_me_root_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-resumeiq}
       MYSQL_USER: ${MYSQL_USER:-resumeiq_user}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change_me_strong_password}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
     ports:
-      - "3306:3306"
+      # Bound strictly to localhost so MySQL is never exposed on public network interfaces
+      - "127.0.0.1:3306:3306"
     volumes:
       - resumeiq_mysql_data:/var/lib/mysql
     healthcheck:
@@ -40,15 +41,18 @@ services:
     environment:
       FLASK_APP: run.py
       FLASK_ENV: ${FLASK_ENV:-production}
-      SECRET_KEY: ${SECRET_KEY:-replace-with-a-real-random-64-char-secret-key-before-deploy}
+      SECRET_KEY: ${SECRET_KEY:?Set a random 32+ char SECRET_KEY in .env}
+      APP_BASE_URL: ${APP_BASE_URL:-}
+      TRUST_PROXY_COUNT: ${TRUST_PROXY_COUNT:-0}
       MYSQL_HOST: db
       MYSQL_PORT: "3306"
       MYSQL_USER: ${MYSQL_USER:-resumeiq_user}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change_me_strong_password}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-resumeiq}
       RATELIMIT_STORAGE_URI: redis://redis:6379/0
-      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
-      REMEMBER_COOKIE_SECURE: ${REMEMBER_COOKIE_SECURE:-false}
+      # Defaults to true in production; set to false in .env ONLY for local HTTP Docker testing
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      REMEMBER_COOKIE_SECURE: ${REMEMBER_COOKIE_SECURE:-true}
       UPLOAD_FOLDER: /app/uploads
       OCR_PROVIDER: ${OCR_PROVIDER:-none}
       MAIL_SERVER: ${MAIL_SERVER:-}
@@ -64,8 +68,8 @@ services:
     image: axllent/mailpit:latest
     profiles: ["mail"]
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
 volumes:
   resumeiq_mysql_data:

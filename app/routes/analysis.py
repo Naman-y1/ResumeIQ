@@ -9,7 +9,7 @@ from flask import Blueprint, current_app, flash, jsonify, redirect, render_templ
 from flask_login import current_user, login_required
 from sqlalchemy import or_
 
-from app.extensions import db
+from app.extensions import db, limiter
 from app.models.analysis import APPLICATION_STATUSES, VALID_APPLICATION_STATUS_KEYS, Analysis
 from app.models.resume import Resume
 from app.services.bullet_coach import coach_resume_bullets
@@ -21,7 +21,7 @@ from app.services.workspace_service import (
     update_analysis_tracking,
 )
 from app.utils.file_validation import FileValidationError
-from app.utils.security import get_owned_record_or_abort
+from app.utils.security import escape_like_pattern, get_owned_record_or_abort
 from app.utils.validators import (
     validate_job_description,
     validate_optional_http_url,
@@ -34,6 +34,7 @@ analysis_bp = Blueprint("analysis", __name__, url_prefix="/analyses")
 
 @analysis_bp.route("/new", methods=["GET", "POST"])
 @login_required
+@limiter.limit("20 per minute", methods=["POST"])
 def new_analysis():
     resumes = (
         Resume.query.filter_by(user_id=current_user.id)
@@ -134,6 +135,7 @@ def new_analysis():
 
 @analysis_bp.route("/compare", methods=["GET", "POST"])
 @login_required
+@limiter.limit("20 per minute", methods=["POST"])
 def compare():
     """Compare two uploaded resume versions (Before vs. After) against the same job description."""
     resumes = (
@@ -307,6 +309,7 @@ def update_tracking(analysis_id: int):
 
 @analysis_bp.get("/<int:analysis_id>/report.pdf")
 @login_required
+@limiter.limit("20 per minute")
 def download_pdf(analysis_id: int):
     analysis = get_owned_record_or_abort(Analysis, analysis_id, current_user.id)
     pdf_bytes = generate_analysis_pdf(analysis)
@@ -354,19 +357,19 @@ def detail_json(analysis_id: int):
 @login_required
 def history():
     page = max(1, request.args.get("page", 1, type=int) or 1)
-    query_str = (request.args.get("q", "") or "").strip()
+    query_str = (request.args.get("q", "") or "").strip()[:120]
     band = (request.args.get("band", "") or "").strip().lower()
     per_page = current_app.config.get("ANALYSES_PER_PAGE", 10)
 
     q = Analysis.query.join(Resume, Resume.id == Analysis.resume_id).filter(Analysis.user_id == current_user.id)
 
     if query_str:
-        like_term = f"%{query_str}%"
+        like_term = f"%{escape_like_pattern(query_str)}%"
         q = q.filter(
             or_(
-                Analysis.job_title.ilike(like_term),
-                Analysis.company_name.ilike(like_term),
-                Resume.original_filename.ilike(like_term),
+                Analysis.job_title.ilike(like_term, escape="\\"),
+                Analysis.company_name.ilike(like_term, escape="\\"),
+                Resume.original_filename.ilike(like_term, escape="\\"),
             )
         )
 

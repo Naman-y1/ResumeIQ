@@ -8,11 +8,15 @@ core parsing code.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 import fitz
+
+logger = logging.getLogger(__name__)
+MAX_OCR_PAGES = 25
 
 
 @dataclass(frozen=True)
@@ -86,18 +90,21 @@ class TesseractOCRProvider:
         chunks: list[str] = []
         try:
             with fitz.open(pdf_path) as doc:
-                for page in doc:
+                for idx, page in enumerate(doc):
+                    if idx >= MAX_OCR_PAGES:
+                        break
                     pix = page.get_pixmap(dpi=220)
                     img = Image.open(io.BytesIO(pix.tobytes("png")))
                     page_text = pytesseract.image_to_string(img)
                     if page_text and page_text.strip():
                         chunks.append(page_text.strip())
-        except Exception as exc:
+        except Exception:
+            logger.exception("Tesseract OCR failed while processing scanned PDF")
             return OCRResult(
                 text="",
                 provider_name=self.name,
                 used=False,
-                note=f"Tesseract OCR failed while processing scanned pages: {exc}",
+                note="OCR processing failed for this PDF. Try exporting a text-based PDF or DOCX.",
             )
 
         combined = "\n\n".join(chunks).strip()

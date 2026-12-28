@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
-from app.extensions import db
+from app.extensions import db, limiter
 from app.models.user import UserCustomSkill
 from app.services.skill_extractor import SkillExtractor
 from app.services.skill_taxonomy import INDUSTRY_TAXONOMY_PACKS
@@ -44,12 +44,18 @@ def index():
 
 @taxonomy_bp.post("/skills")
 @login_required
+@limiter.limit("30 per minute")
 def add_skill():
     raw_name = request.form.get("skill_name", "")
     raw_category = request.form.get("category", "")
     raw_aliases = request.form.get("aliases", "")
 
     parsed, errors = validate_custom_skill(raw_name, raw_category, raw_aliases)
+
+    max_skills = int(current_app.config.get("MAX_CUSTOM_SKILLS_PER_USER", 100))
+    current_count = UserCustomSkill.query.filter_by(user_id=current_user.id).count()
+    if not errors and current_count >= max_skills:
+        errors["skill_name"] = f"You have reached the maximum limit of {max_skills} custom skills."
 
     if not errors and parsed is not None:
         existing = (
@@ -107,10 +113,19 @@ def delete_skill(skill_id: int):
 
 @taxonomy_bp.post("/packs/<pack_key>/activate")
 @login_required
+@limiter.limit("20 per minute")
 def activate_pack(pack_key: str):
     if pack_key not in INDUSTRY_TAXONOMY_PACKS:
         flash("Unknown industry taxonomy pack.", "danger")
         return redirect(url_for("taxonomy.index"))
+
+    max_skills = int(current_app.config.get("MAX_CUSTOM_SKILLS_PER_USER", 100))
+    current_count = UserCustomSkill.query.filter_by(user_id=current_user.id).count()
+    pack_size = len(INDUSTRY_TAXONOMY_PACKS[pack_key]["skills"])
+    if current_count + pack_size > max_skills:
+        flash(f"Activating this pack would exceed your limit of {max_skills} custom skills.", "danger")
+        return redirect(url_for("taxonomy.index"))
+
     added = activate_industry_pack(current_user, pack_key)
     pack_title = INDUSTRY_TAXONOMY_PACKS[pack_key]["name"]
     flash(f"Activated '{pack_title}' pack ({added} skills added).", "success")

@@ -16,7 +16,9 @@ import fitz
 from werkzeug.datastructures import FileStorage
 
 ALLOWED_EXTENSIONS = {"pdf", "docx"}
-MAX_ZIP_UNCOMPRESSED_BYTES = 30 * 1024 * 1024  # 30 MB decompression guard
+MAX_PDF_PAGES = 25
+MAX_ZIP_ENTRIES = 200
+MAX_ZIP_UNCOMPRESSED_BYTES = 30 * 1024 * 1024  # 30 MB streamed decompression guard
 STORED_FILENAME_PATTERN = re.compile(r"^[a-f0-9]{32}\.(pdf|docx)$")
 
 CANONICAL_MIME = {
@@ -91,6 +93,10 @@ def _validate_pdf_bytes(data: bytes) -> None:
                 )
             if doc.page_count < 1:
                 raise FileValidationError("The PDF file contains no readable pages.")
+            if doc.page_count > MAX_PDF_PAGES:
+                raise FileValidationError(
+                    f"The PDF exceeds the maximum allowed limit of {MAX_PDF_PAGES} pages."
+                )
     except FileValidationError:
         raise
     except Exception as exc:
@@ -107,20 +113,46 @@ def _validate_docx_bytes(data: bytes) -> None:
         )
     try:
         with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
-            names = set(zf.namelist())
-            total_uncompressed = 0
-            for info in zf.infolist():
-                member = info.filename
-                if member.startswith("/") or member.startswith("\\") or ".." in Path(member).parts:
-                    raise FileValidationError("The DOCX archive contains unsafe internal paths.")
-                total_uncompressed += info.file_size
-                if total_uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
-                    raise FileValidationError("The DOCX file expands beyond the allowed safety limit.")
-
+            infos = zf.infolist()
+            if len(infos) > MAX_ZIP_ENTRIES:
+                raise FileValidationError(
+                    f"The DOCX archive contains too many internal entries (limit: {MAX_ZIP_ENTRIES})."
+                )
+            names = {info.filename for info in infos}
             if "[Content_Types].xml" not in names or "word/document.xml" not in names:
                 raise FileValidationError(
                     "The uploaded file is a ZIP archive, not a valid Microsoft Word (.docx) document."
                 )
+
+            total_uncompressed = 0
+            for info in infos:
+                member = info.filename
+                if member.startswith("/") or member.startswith("\\") or ".." in Path(member).parts:
+                    raise FileValidationError("The DOCX archive contains unsafe internal paths.")
+                if info.file_size > MAX_ZIP_UNCOMPRESSED_BYTES:
+                    raise FileValidationError("The DOCX file expands beyond the allowed safety limit.")
+
+                # Stream member bytes to enforce actual decompressed size (never trusting header metadata alone)
+                is_xml = member.lower().endswith((".xml", ".rels"))
+                xml_prefix = bytearray()
+                with zf.open(info, "r") as member_stream:
+                    while True:
+                        chunk = member_stream.read(65536)
+                        if not chunk:
+                            break
+                        total_uncompressed += len(chunk)
+                        if total_uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
+                            raise FileValidationError("The DOCX file expands beyond the allowed safety limit.")
+                        if is_xml:
+                            xml_prefix.extend(chunk)
+                            lowered_xml = bytes(xml_prefix).lower()
+                            if b"<!doctype" in lowered_xml or b"<!entity" in lowered_xml:
+                                raise FileValidationError(
+                                    "The DOCX XML contains disallowed DTD or entity declarations."
+                                )
+                            # Keep trailing overlap window for boundary-spanning tag checks
+                            if len(xml_prefix) > 64:
+                                xml_prefix = xml_prefix[-64:]
     except FileValidationError:
         raise
     except zipfile.BadZipFile as exc:

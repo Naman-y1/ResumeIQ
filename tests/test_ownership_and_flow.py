@@ -104,16 +104,17 @@ def test_end_to_end_workflow_and_strict_ownership(app, client):
 
     register_and_login(client, full_name="Other User", email="other@example.test", password="OtherPass123!")
 
-    assert client.get(f"/resumes/{resume_id}").status_code == 403
-    assert client.get(f"/resumes/{resume_id}/download").status_code == 403
-    assert client.get(f"/analyses/{first_analysis_id}").status_code == 403
-    assert client.get(f"/analyses/{first_analysis_id}/report.pdf").status_code == 403
-    assert client.get(f"/analyses/{first_analysis_id}/json").status_code == 403
+    # Uniform 404 prevents authenticated ID existence enumeration while strictly blocking access
+    assert client.get(f"/resumes/{resume_id}").status_code == 404
+    assert client.get(f"/resumes/{resume_id}/download").status_code == 404
+    assert client.get(f"/analyses/{first_analysis_id}").status_code == 404
+    assert client.get(f"/analyses/{first_analysis_id}/report.pdf").status_code == 404
+    assert client.get(f"/analyses/{first_analysis_id}/json").status_code == 404
 
     other_dash = client.get("/dashboard")
     csrf_other = extract_csrf(other_dash.data)
-    assert client.post(f"/resumes/{resume_id}/delete", data={"csrf_token": csrf_other}).status_code == 403
-    assert client.post(f"/analyses/{first_analysis_id}/delete", data={"csrf_token": csrf_other}).status_code == 403
+    assert client.post(f"/resumes/{resume_id}/delete", data={"csrf_token": csrf_other}).status_code == 404
+    assert client.post(f"/analyses/{first_analysis_id}/delete", data={"csrf_token": csrf_other}).status_code == 404
 
     # User B cannot run an analysis using User A's resume_id
     other_new = client.post(

@@ -216,8 +216,13 @@
         if (btn) {
           btn.disabled = true;
           const label = btn.dataset.loadingText || "Processing...";
-          btn.innerHTML =
-            '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> ' + label;
+          const spinner = document.createElement("span");
+          spinner.className = "spinner-border spinner-border-sm";
+          spinner.setAttribute("role", "status");
+          spinner.setAttribute("aria-hidden", "true");
+          btn.textContent = "";
+          btn.appendChild(spinner);
+          btn.appendChild(document.createTextNode(" " + label));
         }
 
         const overlay = document.getElementById("analysisProgressOverlay");

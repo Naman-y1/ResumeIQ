@@ -6,6 +6,7 @@ Everything returned is directly extracted from document text or left as None / e
 
 from __future__ import annotations
 
+import logging
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -17,13 +18,21 @@ import fitz
 
 from app.services.ocr import OCRProvider, get_ocr_provider
 
-EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+logger = logging.getLogger(__name__)
+
+# Linear-time, non-overlapping label patterns immune to polynomial ReDoS backtracking
+EMAIL_RE = re.compile(
+    r"\b[A-Za-z0-9_%+-]{1,64}(?:\.[A-Za-z0-9_%+-]{1,64}){0,8}@(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}\b"
+)
 PHONE_RE = re.compile(
     r"(?<!\d)(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]?\d{3,4}[\s.-]?\d{3,4}(?!\d)"
 )
-LINKEDIN_RE = re.compile(r"(?:https?://)?(?:www\.)?linkedin\.com/in/[A-Za-z0-9\-_%]+/?", re.IGNORECASE)
-GITHUB_RE = re.compile(r"(?:https?://)?(?:www\.)?github\.com/[A-Za-z0-9\-_]+/?", re.IGNORECASE)
-URL_RE = re.compile(r"https?://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:/[^\s,;|)]*)?", re.IGNORECASE)
+LINKEDIN_RE = re.compile(r"(?:https?://)?(?:www\.)?linkedin\.com/in/[A-Za-z0-9\-_%]{1,120}/?", re.IGNORECASE)
+GITHUB_RE = re.compile(r"(?:https?://)?(?:www\.)?github\.com/[A-Za-z0-9\-_]{1,80}/?", re.IGNORECASE)
+URL_RE = re.compile(
+    r"https?://(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}(?:/[^\s,;|)]{0,300})?",
+    re.IGNORECASE,
+)
 
 # Date range lookalike guard for phone numbers (e.g., 2020-2024 or 01/2021-05/2024)
 YEAR_RANGE_RE = re.compile(r"^\s*(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}\s*$")
@@ -529,13 +538,14 @@ def parse_resume_file(
                 parse_warning=f"Unsupported file extension: {ext}",
                 metadata={},
             )
-    except Exception as exc:
+    except Exception:
+        logger.exception("Resume parsing failed for extension=%s", ext)
         return ResumeParseResult(
             raw_text="",
             page_count=0,
             word_count=0,
             parse_status="error",
-            parse_warning=f"Failed to parse document cleanly: {exc}",
+            parse_warning="The document could not be parsed cleanly. Please re-export it as a standard PDF or DOCX and try again.",
             metadata={},
         )
 

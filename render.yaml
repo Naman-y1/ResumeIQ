@@ -1,4 +1,4 @@
-# Render Blueprint for deploying ResumeIQ with Gunicorn + managed MySQL/Redis
+# Render Blueprint for deploying ResumeIQ with Gunicorn + managed MySQL + managed Redis
 services:
   - type: web
     name: resumeiq
@@ -10,11 +10,16 @@ services:
         value: production
       - key: SECRET_KEY
         generateValue: true
+      - key: APP_BASE_URL
+        sync: false
+      - key: TRUST_PROXY_COUNT
+        value: "1"
       - key: SESSION_COOKIE_SECURE
         value: "true"
       - key: REMEMBER_COOKIE_SECURE
         value: "true"
       - key: DATABASE_URL
         sync: false
+      # Point to managed Redis (redis://...) so rate limits share state across Gunicorn workers
       - key: RATELIMIT_STORAGE_URI
-        value: memory://
+        sync: false

@@ -21,18 +21,22 @@ CSRF_RE = re.compile(r'name="csrf_token"[^>]*value="([^"]+)"')
 def app(tmp_path: Path):
     upload_dir = tmp_path / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
+    db_path = tmp_path / "test_resumeiq.sqlite3"
     application = create_app(
         config_name="testing",
         config_override={
+            "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_path.as_posix()}",
             "UPLOAD_FOLDER": str(upload_dir),
             "ANALYSES_PER_PAGE": 5,
         },
     )
     with application.app_context():
         db.create_all()
-        yield application
+    yield application
+    with application.app_context():
         db.session.remove()
         db.drop_all()
+        db.engine.dispose()
 
 
 @pytest.fixture()

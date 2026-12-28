@@ -7,6 +7,7 @@ import io
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 
+from app.extensions import limiter
 from app.models.resume import Resume
 from app.services.bullet_coach import coach_resume_bullets
 from app.services.ocr import get_ocr_provider
@@ -24,6 +25,7 @@ resume_bp = Blueprint("resume", __name__, url_prefix="/resumes")
 
 @resume_bp.route("", methods=["GET", "POST"])
 @login_required
+@limiter.limit("15 per minute", methods=["POST"])
 def upload_and_list():
     upload_error: str | None = None
 
@@ -77,6 +79,7 @@ def detail(resume_id: int):
 
 @resume_bp.post("/<int:resume_id>/review-text")
 @login_required
+@limiter.limit("15 per minute")
 def review_text(resume_id: int):
     resume = get_owned_record_or_abort(Resume, resume_id, current_user.id)
     corrected = (request.form.get("extracted_text", "") or "").strip()
@@ -100,6 +103,7 @@ def review_text(resume_id: int):
 
 @resume_bp.post("/<int:resume_id>/retry-ocr")
 @login_required
+@limiter.limit("10 per minute")
 def retry_ocr(resume_id: int):
     resume = get_owned_record_or_abort(Resume, resume_id, current_user.id)
     ok, msg = retry_resume_ocr(
